@@ -724,7 +724,7 @@ def _parse_target(name: str, raw: Any, source: str | None, kinds: Mapping[str, t
     if workdir is not None:
         _remote_path(workdir, "workdir", iss, remote, "workdir")
     elif remote and not any(p.field == "workdir" for p in iss.problems):
-        iss.err("workdir", "is required for an ssh host: runs live in <workdir>/<project>/<run id>/ on the host")
+        iss.err("workdir", "is required for an ssh host: runs live in <workdir>/<project>/<run id>/ on the host; set `workdir:` to a folder you can write there, for example /scratch/$USER/acadus")
 
     code = raw.get("code", "sync" if remote else "shared")
     if code not in CODE_MODES:

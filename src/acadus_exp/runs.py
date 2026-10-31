@@ -392,7 +392,7 @@ def start_run(root: Path, producer_id: str, *, reg, manifest, cfg: ComputeConfig
     producer = manifest.producer(producer_id)
     if producer is None:
         known = ", ".join(p.id for p in manifest.producers) or "none"
-        raise ExpError(f"no producer '{producer_id}' in the manifest (producers: {known})", code="unknown-producer")
+        raise ExpError(f"no producer '{producer_id}' in the manifest (producers: {known}); declare it in .acadus/manifest.yaml, and `acadus-exp manifest check` lists the manifest's problems", code="unknown-producer")
     if not runformat.NAME.match(producer.id):
         raise ExpError(f"producer id '{producer.id}' cannot name a run (letters, digits, and . _ : + -, starting with a letter or digit)", code="invalid-producer")
     try:
@@ -901,7 +901,7 @@ def cancel_run(root: Path, run_id: str, reg, *, sleep: Callable[[float], None] =
     root = Path(root)
     rec = reconcile(root, run_id, reg)
     if rec is None:
-        raise ExpError(f"No run '{run_id}' in .acadus/runs.", code="run-not-found")
+        raise ExpError(f"No run '{run_id}' in .acadus/runs; `acadus-exp runs` lists the ones that exist.", code="run-not-found")
     if rec.state in TERMINAL:
         return CancelResult(rec, False, f"run {run_id} already ended as {rec.state}; nothing to cancel")
     if rec.state == "lost":

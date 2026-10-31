@@ -19,6 +19,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from . import project
 from .errors import ExpError
 
 SERVER = "acadus-exp"
@@ -27,7 +28,7 @@ SCOPES = ("user", "project", "local")
 
 def server_command(root: Path | None) -> list[str]:
     if root is None:
-        raise ExpError("no project: run inside one or pass --project")
+        raise ExpError(project.not_found_message(), code="no-project")
     return [sys.executable, "-m", "acadus_exp", "--project", str(root), "serve", "mcp"]
 
 

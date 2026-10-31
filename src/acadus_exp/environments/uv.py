@@ -92,9 +92,10 @@ class UvEnvironment:
         try:
             v = self.host.run([self.uv_exe(), "--version"], timeout=30)
         except HostError as e:
-            raise AcadusExpPluginError(f"uv is not available: {e}. Install it from https://docs.astral.sh/uv/ or choose another environment") from e
+            raise AcadusExpPluginError(f"uv is not available: {e}. Install it from https://docs.astral.sh/uv/, set `exe` in the uv environment to its path, or choose another environment") from e
         if v.returncode != 0:
-            raise AcadusExpPluginError("`uv --version` failed; uv is not usable on this host")
+            tail = (v.stderr or v.stdout).strip().splitlines()
+            raise AcadusExpPluginError(f"`{self.uv_exe()} --version` failed on the host ({tail[-1] if tail else 'exit ' + str(v.returncode)}); install uv from https://docs.astral.sh/uv/ or set `exe` in the uv environment to a uv that runs")
         out["tool_version"] = v.stdout.strip()
         version, problem = python_version(self.host, [*prefix, "python"], cwd=self.code_dir)
         if version is None:

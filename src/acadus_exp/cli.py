@@ -37,7 +37,7 @@ def _project(args):
     if explicit:
         from pathlib import Path
         if not Path(explicit).is_dir():
-            raise ExpError(f"--project {explicit} is not a folder")
+            raise ExpError(f"--project {explicit} is not a folder; pass the folder that contains .acadus/", code="no-project")
     return project.resolve(explicit)
 
 
@@ -96,7 +96,7 @@ def cmd_doctor(args) -> dict:
 def _require_project(args):
     root = _project(args)
     if root is None:
-        raise ExpError("no project found: no .acadus/ folder at or above here (use --project)")
+        raise ExpError(project.not_found_message(getattr(args, "project", None)), code="no-project")
     return root
 
 
@@ -237,7 +237,7 @@ def cmd_export(args) -> dict:
 
     root = _project(args)
     if root is None:
-        raise ExpError("no project found (no .acadus/ folder at or above here)")
+        raise ExpError(project.not_found_message(getattr(args, "project", None)), code="no-project")
     if not runformat.NAME.match(args.run):
         raise ExpError(f"'{args.run}' is not a run id (letters, digits, and . _ : + -)", code="invalid-name")
     found = None
@@ -250,7 +250,7 @@ def cmd_export(args) -> dict:
             found = record
             break
     if found is None:
-        raise ExpError(f"No run '{args.run}' in .acadus/runs. A run id is the name of its .json file.", code="run-not-found")
+        raise ExpError(f"No run '{args.run}' in .acadus/runs. A run id is the name of its .json file; `acadus-exp runs` lists the ones that exist.", code="run-not-found")
     name = root.name
     manifest = root / ".acadus" / "manifest.yaml"
     if manifest.is_file():
@@ -395,7 +395,7 @@ def cmd_status(args) -> dict:
             raise ExpError(f"cannot reach the host to ask about run {args.run} ({e}); the job keeps running there, so try again when the connection is back",
                            code=getattr(e, "code", None) or "host-unreachable") from e
         if rec is None:
-            raise ExpError(f"No run '{args.run}' in .acadus/runs. A run id is the name of its .json file.", code="run-not-found")
+            raise ExpError(f"No run '{args.run}' in .acadus/runs. A run id is the name of its .json file; `acadus-exp runs` lists the ones that exist.", code="run-not-found")
         say(f"{rec.run_id}: {rec.state}")
         return {"status": "success", "active": rec.state in runs.ACTIVE, **runs.summary(rec, root), "warnings": warnings}
     out, problems, warnings = [], [], []
@@ -422,7 +422,7 @@ def runformat_name_ok(name: str) -> bool:
 def cmd_cancel(args) -> dict:
     root, reg = _context(args)
     if not runformat_name_ok(args.run):
-        raise ExpError(f"'{args.run}' is not a run id", code="run-not-found")
+        raise ExpError(f"'{args.run}' is not a run id (letters, digits, and . _ : + -); `acadus-exp runs` lists the ones that exist", code="run-not-found")
     result = runs.cancel_run(root, args.run, reg)
     say(result.message)
     return {"status": "success" if result.requested else "no-op", "message": result.message, "requested": result.requested,
@@ -434,10 +434,10 @@ def cmd_logs(args) -> dict:
     if args.follow and QUIET:
         raise ExpError("--follow prints the log as it grows and cannot be combined with -q", code="invalid-arguments")
     if not runformat_name_ok(args.run):
-        raise ExpError(f"'{args.run}' is not a run id", code="run-not-found")
+        raise ExpError(f"'{args.run}' is not a run id (letters, digits, and . _ : + -); `acadus-exp runs` lists the ones that exist", code="run-not-found")
     rec = runs.reconcile(root, args.run, reg)
     if rec is None:
-        raise ExpError(f"No run '{args.run}' in .acadus/runs. A run id is the name of its .json file.", code="run-not-found")
+        raise ExpError(f"No run '{args.run}' in .acadus/runs. A run id is the name of its .json file; `acadus-exp runs` lists the ones that exist.", code="run-not-found")
     stream = "stderr" if args.stderr else "stdout"
     offset = args.offset
     limit = args.limit

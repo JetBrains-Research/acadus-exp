@@ -309,7 +309,7 @@ class ApptainerEnvironment:
             raise AcadusExpPluginError(f"cannot pull {ref}: {e}") from e
         if res.returncode != 0:
             tail = (res.stderr or res.stdout).strip().splitlines()
-            raise AcadusExpPluginError(f"{posixpath.basename(exe)} could not pull {ref}: {tail[-1] if tail else 'exit ' + str(res.returncode)}")
+            raise AcadusExpPluginError(f"{posixpath.basename(exe)} could not pull {ref}: {tail[-1] if tail else 'exit ' + str(res.returncode)}. Check the image name and tag, that the host can reach the registry, and `{posixpath.basename(exe)} remote login` for a private image")
         return res.stdout.strip().endswith("pulled")
 
     def _file_digest(self, path: str) -> str:

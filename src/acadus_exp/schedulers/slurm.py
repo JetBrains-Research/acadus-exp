@@ -268,6 +268,22 @@ def exit_from_slurm(text: str | None, word: str) -> int | None:
     return None
 
 
+
+def _sbatch_hint(output: str) -> str:
+    """What to try after sbatch refused a job, from its message."""
+    low = output.lower()
+    if "account" in low or "association" in low:
+        return "List your accounts with `sacctmgr show assoc user=$USER format=account` on the host and set `account` under `scheduler:`"
+    if "partition" in low:
+        return "List the partitions with `sinfo` on the host and set `partition` under `scheduler:` to one of them"
+    if "qos" in low:
+        return "Set `qos` under `scheduler:` to a QOS your account may use (`sacctmgr show qos`)"
+    if "time limit" in low or "walltime" in low:
+        return "Lower `time` under `scheduler:` to fit the partition's limit (`sinfo -o '%P %l'`)"
+    if "memory" in low or "mem" in low:
+        return "Lower `mem` under `scheduler:`, or ask for more with `mem_per_cpu`; `sinfo -o '%P %m'` shows what the nodes have"
+    return "Run `acadus-exp targets check TARGET` to test the scheduler settings against the cluster"
+
 class SlurmScheduler(DirectScheduler):
     kind: ClassVar[str] = "slurm"
     api_version: ClassVar[int] = API_VERSION
@@ -361,7 +377,7 @@ class SlurmScheduler(DirectScheduler):
         except HostError as e:
             raise JobError(f"cannot start the job: {e}") from e
         if res.returncode != 0:
-            raise JobError(f"sbatch refused the job (exit {res.returncode}): {(res.stderr or res.stdout).strip()[-500:]}")
+            raise JobError(f"sbatch refused the job (exit {res.returncode}): {(res.stderr or res.stdout).strip()[-500:]}. {_sbatch_hint(res.stderr or res.stdout)}")
         line = res.stdout.strip().splitlines()[-1] if res.stdout.strip() else ""
         job_id, _, cluster = line.partition(";")
         if not re.fullmatch(r"\d+(_\d+)?", job_id):
@@ -593,7 +609,7 @@ class SlurmScheduler(DirectScheduler):
         except HostError as e:
             raise JobError(f"cannot start the job array: {e}") from e
         if res.returncode != 0:
-            raise JobError(f"sbatch refused the job array (exit {res.returncode}): {(res.stderr or res.stdout).strip()[-500:]}")
+            raise JobError(f"sbatch refused the job array (exit {res.returncode}): {(res.stderr or res.stdout).strip()[-500:]}. {_sbatch_hint(res.stderr or res.stdout)}")
         line = res.stdout.strip().splitlines()[-1] if res.stdout.strip() else ""
         array, _, cluster = line.partition(";")
         if not re.fullmatch(r"\d+", array):

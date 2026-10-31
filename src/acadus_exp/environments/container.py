@@ -258,7 +258,7 @@ class ContainerEnvironment:
             raise AcadusExpPluginError(f"cannot pull {self.image}: {e}") from e
         if res.returncode != 0:
             tail = (res.stderr or res.stdout).strip().splitlines()
-            raise AcadusExpPluginError(f"{self.tool} could not pull {self.image}: {tail[-1] if tail else 'exit ' + str(res.returncode)}")
+            raise AcadusExpPluginError(f"{self.tool} could not pull {self.image}: {tail[-1] if tail else 'exit ' + str(res.returncode)}. Check the image name and tag, that the host can reach the registry, and run `{self.tool} login` there for a private image")
 
     def image_digest(self) -> str:
         """The content digest of the image, pulling it first when the pull policy asks for it."""
