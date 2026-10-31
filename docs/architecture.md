@@ -77,6 +77,19 @@ Acadus plugin and acadus-kb read.
 | Host helper `acadus_exp/helper/acadus_helper.py` (Python 3.8 or later, standard library only) | built |
 | Experiments: sweeps over parameters and seeds on one target, concurrency and budget, aggregation, export to acadus-kb ([Experiments](experiments.md)) | built, with job arrays on Slurm |
 | MCP server `acadus-exp serve mcp` and `agent install` | built |
+| Tracker adapters (MLflow, Weights & Biases) | planned |
+
+## Status against the plan, Phases 0 to 3
+
+Everything in the acadus-exp parts of Phases 0 to 3 is built, with these exceptions.
+
+| Planned | State |
+|---|---|
+| Tracker adapters (MLflow, Weights & Biases) as optional extras (Phase 3) | Not built. The `Tracker` protocol and the `acadus_exp.trackers` entry point group exist; no adapter ships |
+| Plugin work of each phase (runner setting, Runs tab, target picker, Experiments view) | Not part of this repository |
+| acadus-kb accepting `acadus-run/2` (Phase 0) | Not part of this repository; the export is tested against a scratch acadus-kb when one is installed |
+| "Done when" checks on a GPU machine and a cluster (Phase 2, Phase 3) | Run on the owner's testbed, a single-node Slurm machine with a GPU, and not on a multi-node cluster. A sweep as a job array ran as 2 configurations with 2 seeds, not 3 with 5. See the [support matrix](support.md) |
+| Phase 1's Regenerate on a `uv` target and a Docker target | Plugin work; the `uv` and `docker` targets themselves are tested here |
 
 ## Layout of the code
 
@@ -105,7 +118,7 @@ Acadus plugin and acadus-kb read.
 | `acadus_exp.experiment_cmds` | The `experiment` commands, shared by the command line and the MCP server |
 | `acadus_exp.codeship` | Shipping a run's code to a host: the tree at the commit, the dirty patch, data links, the sync lock, `clone` |
 | `acadus_exp.checks` | `targets check` |
-| `acadus_exp.hosts`, `schedulers`, `environments` | `local`, `ssh`; `direct`; `bare`, `venv`, `uv`, `conda`, `docker`, `podman` |
+| `acadus_exp.hosts`, `schedulers`, `environments` | `local`, `ssh`; `direct`, `slurm`; `bare`, `venv`, `uv`, `conda`, `modules`, `docker`, `podman`, `apptainer` |
 | `acadus_exp.mcp_server`, `acadus_exp.agents` | The MCP tools and server; registering the server with Claude Code and Codex |
 | `acadus_exp.errors` | `ExpError`, the failure of the command line |
 | `acadus_exp.problems` | The located problem record shared by the checks |

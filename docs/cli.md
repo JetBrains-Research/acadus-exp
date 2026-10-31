@@ -4,11 +4,14 @@ Every command finds its project by walking up from the current directory to
 the nearest folder with an `.acadus/` folder. `--project PATH` or the
 `ACADUS_PROJECT_ROOT` environment variable overrides that, and the flag wins.
 Every command prints one machine-readable JSON line as the last line of its
-output, so scripts and agents can drive it; `-q` prints only that line.
+output, so scripts and agents can drive it; `-q` (`--quiet`) prints only that line.
 `--project` and `-q` work before or after the command name. `--version` prints
 the installed version. The exit code is 0 when the status is `success`, `ok`, `no-op`, or `nothing-to-do`, and 1 otherwise.
 
-A failure prints `{"status": "failure", "reason": "..."}`.
+A failure prints `{"status": "failure", "reason": "..."}` and, for the mistakes a person can fix, a stable `code`.
+The reason says what is wrong and what to do about it. A command run outside a project, or with a `--project`
+that is not a folder, fails with `code: no-project`; the reason says where it looked. An argument that argparse
+rejects (an unknown command, a flag that wants a number) prints argparse's usage message and exits 2, with no JSON line.
 
 | Command | What it does |
 |---|---|
@@ -25,6 +28,7 @@ A failure prints `{"status": "failure", "reason": "..."}`.
 | `logs RUN` | Prints a run's stdout or stderr |
 | `cancel RUN` | Stops a run in progress |
 | `runs` | Lists the run records |
+| `experiment run\|status\|cancel\|list\|compare\|aggregate\|export` | Runs and reads an experiment, a sweep of one producer over parameters and seeds ([Experiments](experiments.md)) |
 | `serve mcp` | Serves the run commands to an MCP client over stdio ([MCP server](mcp.md)) |
 | `agent install\|uninstall claude\|codex` | Registers or removes the MCP server in Claude Code or Codex |
 
@@ -45,7 +49,7 @@ The JSON line:
 
 ```json
 {"status": "success", "python": "3.12.8", "interpreter": "/usr/bin/python3",
- "acadus_exp": "0.1.0.dev0", "project": "/home/me/my-project",
+ "acadus_exp": "0.1.0", "project": "/home/me/my-project",
  "tools": {"ssh": {"found": true, "path": "/usr/bin/ssh"},
            "sbatch": {"found": false, "path": null}}}
 ```
@@ -178,14 +182,14 @@ marks a run that Ctrl-C or SIGTERM cancelled.
  "state": "finished", "runner": "acadus-exp", "record_version": 2, "exit_code": 0, "target": "laptop",
  "job_id": "48211", "timestamp": "2026-10-31T12:30:45.123Z", "started_at": "...", "ended_at": "...",
  "duration_ms": 8500, "params": {"lr": 0.01}, "seed": 7, "inputs_hash": "sha256:...",
- "produced_at_commit": "0123...", "stdout_file": "train-2026-10-31T12-30-45-123.out",
+ "produced_at_commit": "0123...", "stdout_file": "train-2026-10-31T12-30-45-123.out", "stderr_file": "train-2026-10-31T12-30-45-123.err",
  "timed_out": false, "cancelled": false, "outputs_hash": {"acc": "sha256:..."},
  "produced_dirty": false, "in_git": true,
  "record": "/home/me/proj/.acadus/runs/train-2026-10-31T12-30-45-123.json", "warnings": []}
 ```
 
 The run summary uses the record's own field names. Fields with no value are left out (`exit_code`
-while a run is in progress, `stdout_file` for an empty stream). `target` is the target's name,
+while a run is in progress, `stdout_file` or `stderr_file` for an empty stream). `target` is the target's name,
 `record_version` is 1 or 2 as the file said, and `record` is the path of the record.
 
 A failure before a run exists has no run id and a stable `code`: `unknown-producer`,
@@ -228,7 +232,7 @@ acadus-exp logs RUN [--stderr] [--follow] [--offset BYTES] [--limit BYTES]
 Prints the log, then the JSON line `{"status": "success", "run_id": ..., "state": ..., "stream":
 "stdout", "next_offset": N}`. With `-q` the text is not printed and the JSON line has it as `text`, so
 a program can read a log in pieces with `--offset` and `--limit`. `--follow` keeps going until the
-run ends (Ctrl-C stops the following and leaves the run alone), and cannot be combined with `-q`.
+run ends (Ctrl-C stops the following and leaves the run alone), and cannot be combined with `-q` (`code: invalid-arguments`).
 
 ## cancel
 
@@ -238,7 +242,7 @@ acadus-exp cancel RUN
 
 Prints `{"status": "success", "requested": true, "message": ..., ...summary}` after it has stopped a
 run. When the run had already ended (or is lost) it prints `"status": "no-op"` and `"requested": false`
-with the current state, and exits 0. See [Running a producer](running.md#cancelling).
+with the current state, and exits 0. A run whose job file is missing (it is still starting, or the file is gone) fails with `code: no-job`. See [Running a producer](running.md#cancelling).
 
 ## runs
 
@@ -308,7 +312,7 @@ resume, the budget, concurrent runs, the aggregate, and the export. The JSON of 
 
 `--detach` starts the driver as a background process. Failures have a `code`: `experiment-not-found`,
 `experiment-not-run`, `invalid-experiment` (with `problems`), `concurrency-needs-isolation`,
-`experiment-busy`, `experiment-incomplete`, `unknown-metric`, `nothing-to-aggregate`, `nothing-to-export`,
+`experiment-busy`, `experiment-incomplete`, `invalid-arguments` (an unknown `--outcome` or `--run-format`), `driver-timeout` (a detached driver did not report in time), `unknown-metric`, `nothing-to-aggregate`, `nothing-to-export`,
 `too-many-runs`, `bundle-too-large`, `driver-failed`, and the codes of `run` (`unknown-target`,
 `invalid-target`, and so on).
 

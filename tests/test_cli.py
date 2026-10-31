@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 import subprocess
 import sys
 
@@ -20,7 +21,9 @@ def test_version(capsys):
         cli.main(["--version"])
     assert e.value.code == 0
     assert capsys.readouterr().out.strip() == f"acadus-exp {acadus_exp.__version__}"
-    assert acadus_exp.__version__ == "0.1.0.dev0"
+    import re
+    pyproject = (Path(__file__).resolve().parent.parent / "pyproject.toml").read_text()
+    assert acadus_exp.__version__ == re.search(r'^version = "([^"]+)"', pyproject, re.M).group(1)
 
 
 def test_a_command_is_required(capsys):

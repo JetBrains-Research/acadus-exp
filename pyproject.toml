@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "acadus-exp"
-version = "0.1.0.dev0"
+version = "0.1.0"
 description = "Run a research project's experiments locally or on remote machines and record every run as provenance."
 readme = "README.md"
 requires-python = ">=3.12"

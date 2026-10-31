@@ -20,6 +20,7 @@ targets:
 ends (or at once with `--detach`). `status`, `logs`, and `cancel` work from any shell later, because the
 job's handle is in `.acadus/jobs/`. The commands and their JSON are those of [Running a producer](running.md).
 With `scheduler: {kind: slurm, ...}` the job goes through `sbatch` instead (see [Slurm](#slurm)).
+The combinations of host, scheduler, and environment that were run against real machines are in the [support matrix](support.md).
 
 ## The connection
 

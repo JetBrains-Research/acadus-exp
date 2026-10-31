@@ -1,6 +1,17 @@
 # Changelog
 
-## Unreleased
+## 0.1.0 (2026-10-31)
+
+First release.
+
+### Hardening before the release
+
+- The sync lock no longer fails a run when other runs take the lock in turn. It used to give up after six lost races in a whole wait, which made `test_two_threads_never_hold_the_lock_together` fail now and then. Only an unbroken streak of vanished locks is an error now. A stale lock is moved aside after a second age check in the same shell, so a lock that another run created after the first check is not removed, and a release only removes a lock that still names its owner.
+- The implicit target is a real target named `local`: `run --target local`, `targets show local`, and `targets check local` work with no configuration, `targets list` shows it with `"implicit": true`, and a target the configuration calls `local` replaces it. `targets show` gives an unknown target the code `unknown-target`.
+- Failure lines say what is wrong and what to do: `no-project` (new code; names where it looked, and where to move a `manifest.yaml` that sits outside `.acadus/`), an unknown target lists the targets that exist, a missing `workdir` names the setting, `uv` that does not run says how to install it or set `exe`, an image that cannot be pulled says what to check, an `sbatch` refusal names the scheduler setting to change, and a run id that does not exist points to `runs`.
+- The support matrix (`docs/support.md`, `tests/test_matrix.py`): one producer on every supported combination of host, scheduler, and environment, plus a failing and a cancelled run per scheduler, run against real machines.
+- Tests no longer rely on wall-clock windows: waits poll for a condition, commands that must overlap wait for each other, and the budget test moves the clock.
+- `tests/test_docs.py` checks that every command, flag, failure code, and the keys of the documented `run` and `doctor` lines match `docs/cli.md`.
 
 ### Implementation records and the link from results to code
 

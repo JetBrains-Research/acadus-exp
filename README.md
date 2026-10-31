@@ -25,44 +25,36 @@ replaces the plugin's `acadus-provenance` helper package.
 
 ## Status
 
-acadus-exp is under development. What exists today:
+Version 0.1.0 is the first release. Everything the plan lists for the run format, the local pipeline,
+remote hosts, and experiments is built. The trackers (MLflow, Weights & Biases) are planned; the
+[architecture](docs/architecture.md) page lists what is not built.
 
-- `acadus-exp doctor`, which reports the Python and package versions, whether a
-  project was found, and which of `ssh`, `rsync`, `git`, `docker`, `podman`,
-  `apptainer`, and `sbatch` are on `PATH`.
-- `acadus-exp emit-manifest`, which merges a project's run records into
-  `.acadus/manifest.yaml`.
-- `acadus-exp export RUN`, which writes the `acadus-run/2` export of a finished
-  run.
-- The run format: run record v2, the fingerprint rules, the `acadus-run/2`
-  export, JSON Schemas, a reference implementation, a host helper for remote
-  machines, and fixtures that the Acadus plugin conforms to. See
-  [Run format](docs/run-format.md).
-- `acadus-exp manifest check` and `manifest migrate`, which read manifest versions 1 and 2 (the
-  second adds a `run:` block, declared parameters, and a default target) and move a file to version 2.
-- `acadus-exp targets list` and `targets show`, which merge the three compute configuration
-  layers and validate every target (host, scheduler, environment, and settings).
-- The extension interfaces (runner, host, scheduler, environment, tracker), the registry that
-  discovers implementations through entry points, and the built-in `python` and `command`
-  runners. `doctor` reports the registry and any configuration problems.
-- `acadus-exp run`, `status`, `logs`, `cancel`, `runs`, and `targets check` for local and ssh targets: hosts
-  `local` and `ssh`, scheduler `direct`, environments `bare`, `venv`, `uv`, `conda`, `docker`, and `podman`. A run is a detached job whose
-  state, log hashes, and output hashes come from the host helper, and it ends as a version 2 record.
+- Run format: run record v2, the fingerprint rules, the `acadus-run/2` export, JSON Schemas, a
+  reference implementation, a host helper for remote machines, and fixtures that the Acadus plugin
+  conforms to. See [Run format](docs/run-format.md).
+- Commands: `doctor`, `emit-manifest`, `export`, `manifest check | migrate`, `targets list | show | check`,
+  `run`, `status`, `logs`, `cancel`, `runs`, `experiment run | status | cancel | list | compare | aggregate | export`,
+  `serve mcp`, and `agent install | uninstall`. See [Commands](docs/cli.md).
+- Targets: hosts `local` and `ssh`; schedulers `direct` and `slurm`; environments `bare`, `venv`, `uv`,
+  `conda`, `modules`, `docker`, `podman`, and `apptainer`. A target named `local` exists without
+  configuration. The [support matrix](docs/support.md) lists the combinations that were run against real machines.
+- Runs: a run is a detached job whose state, log hashes, and output hashes come from the host helper, and
+  it ends as a version 2 record. A job outlives the connection, and `status` from a new process finalizes it.
   See [Running a producer](docs/running.md).
-- `acadus-exp serve mcp`, an MCP server with `doctor`, `manifest_check`, `targets_list`, `targets_check`, `run`, `status`, `logs`, `cancel`, `runs`, and `export`, and `acadus-exp agent install claude|codex`. See [MCP server](docs/mcp.md).
-- The artifact helper, `acadus_exp.artifact`, which a script uses to declare
-  its figures and values and to write a run record.
-- A deprecated `acadus` import that forwards to the helper, for projects that
-  still import `acadus-provenance`'s package.
-
-- Remote runs over SSH: code shipping (`code: sync` of the tree at the run's commit plus the uncommitted changes, `clone`, `shared`), `data` mappings, per-run code directories with hard-linked unchanged files, and fetching only the declared artifacts with hash checks. See [Remote hosts](docs/remote.md).
-
-- `acadus-exp experiment run | status | cancel | list | compare | aggregate | export`: sweeps of one producer over a parameter grid or list and seeds, declared in `.acadus/experiments/<id>.yaml`, with concurrency and budget limits, resume at the same commit, a comparison per configuration (mean, standard deviation, min, max, count), an aggregate file with its own run record, and an export bundle with the exact `acadus-kb ideation result add` command. The MCP server has the matching `experiment_*` tools. See [Experiments](docs/experiments.md).
-
-- The `slurm` scheduler: an `sbatch` script from the target's settings that runs the host helper, `squeue` and `sacct` states mapped onto the run states (with the Slurm reason for a queued job and the final Slurm state, `TIMEOUT` or `OUT_OF_MEMORY` for example, in the record), `scancel`, job arrays for experiments, and the `apptainer` and `modules` environments. A job outlives the connection: `status` from a new process finalizes it, and `runs --active` lists what is in flight. See [Remote hosts](docs/remote.md#slurm).
-
-The trackers are planned and are not built. [Architecture](docs/architecture.md)
-separates what is planned from what exists.
+- Remote runs: code shipping (`code: sync` of the tree at the run's commit plus the uncommitted changes,
+  `clone`, `shared`), `data` mappings, hard-linked unchanged files, and only the declared artifacts coming
+  back with hash checks. Slurm adds `sbatch` scripts, `squeue` and `sacct` states, and job arrays. See
+  [Remote hosts](docs/remote.md).
+- Experiments: sweeps of one producer over a parameter grid or list and seeds, with concurrency and budget
+  limits, resume at the same commit, a comparison per configuration, an aggregate artifact with its own run
+  record, and an export bundle with the exact `acadus-kb ideation result add` command. See
+  [Experiments](docs/experiments.md).
+- Manifest versions 1 and 2, the three compute configuration layers, the extension interfaces with the
+  registry, and the `python` and `command` runners.
+- The MCP server `acadus-exp serve mcp` with the matching tools, and `acadus-exp agent install claude|codex`.
+  See [MCP server](docs/mcp.md).
+- The artifact helper `acadus_exp.artifact`, and a deprecated `acadus` import that forwards to it for projects
+  that still import `acadus-provenance`'s package.
 
 ## Install
 
@@ -140,6 +132,7 @@ output, and `-q` prints only that line. See [Commands](docs/cli.md).
 - [Compute configuration](docs/configuration.md): layers, targets, validation
 - [Running a producer](docs/running.md): the local pipeline, states, locks, cancel
 - [Remote hosts](docs/remote.md): ssh targets, code shipping, data mappings, locks, troubleshooting
+- [Support matrix](docs/support.md): the combinations tested on real machines
 - [Experiments](docs/experiments.md): sweeps, resume, budget, compare, aggregate, export to acadus-kb
 - [Commands](docs/cli.md)
 - [MCP server](docs/mcp.md): tools for Claude Code, Codex, and other clients
