@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Conda, docker, and podman environments, and the MCP server
+
+- Environment `conda`: `conda run --no-capture-output -p PREFIX` or `-n NAME` (`mamba` and `micromamba` without the flag). `tool` picks the program and the new `exe` setting names it; without it the tool is found on `PATH`, through `CONDA_EXE` and `MAMBA_EXE`, and in the usual install folders. Identity: `python=<version>` and `lock=` the hash of the normalised `conda list --explicit` plus the packages pip installed.
+- Environments `docker` and `podman`: `<tool> run --rm --init --name acadus-<run id>` with the code directory at `/work` (the working directory), the run directory at `/acadus/run`, the `mounts`, `-e NAME` for every variable of the job (values never in the argument list), `extra_args`, GPU flags (`--gpus` for docker, CDI `--device nvidia.com/gpu=...` for podman), and a user mapping (`--user UID:GID` for docker; rootless podman keeps the user). The host helper runs outside the container. New settings: `pull` (`missing`, `always`, `never`) and `user`.
+- Container identity is `image=<digest>` (first repository digest, else the image id), as `docs/run-format.md` specifies. The Python version inside the image is probed once per digest, cached in the user's cache folder, and recorded in the details and the `env_signature`. `runs.identity_record` handles the container kinds.
+- `targets check` covers the new kinds: the binary, the daemon or rootless podman, the image (present or known to the registry), GPU support (a warning), and the mount sources, or for conda the tool, the environment, and Python.
+- Environments may offer `cleanup(run_dir)`, which the finalizer calls so a container that a killed `docker run` left behind is removed. The target's `env_vars` names now reach the job (values from the starting process).
+- `acadus-exp serve mcp` (stdio, `mcp` extra, project fixed at start) with the tools `doctor`, `manifest_check`, `targets_list`, `targets_check`, `run` (always detached), `status`, `logs` (paged), `cancel`, `runs`, and `export`, each returning the JSON of the command. `run`, `cancel`, and `export` are marked as writes, and `run` and `cancel` tell the agent to confirm with the person. `acadus-exp agent install|uninstall claude|codex [--scope] [--name] [--dry-run]` registers the server. See `docs/mcp.md`.
+- Tests: command construction for every container option, conda identity with a scripted host, the tool functions and a stdio session of the MCP server, and runs in real Docker and Podman containers (markers `docker` and `podman`) and in a real conda environment (marker `conda`), each in its own CI job.
+
 ### The local run pipeline
 
 - `acadus-exp run PRODUCER [--target] [--param k=v] [--seed] [--wait | --detach] [--timeout] [--no-wait-lock]`, `status [RUN]`, `logs RUN [--follow] [--stderr]`, `cancel RUN`, `runs [--producer] [--state] [--limit]`, and `targets check [NAME]`. Their JSON is documented in `docs/cli.md`, and `docs/running.md` is the new page on running a producer locally (run directory, states, logs, cancel, locks, what is recorded).

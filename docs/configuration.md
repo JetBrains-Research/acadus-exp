@@ -84,9 +84,9 @@ which `targets check` will verify.
 | `bare` | `interpreter` (default `python3`) |
 | `venv` | `path` (required), `requirements` (project-relative) |
 | `uv` | `python`, `project` (project-relative folder with `pyproject.toml` and `uv.lock`), `frozen` |
-| `conda` | exactly one of `name` and `prefix`; `tool`: `conda`, `mamba`, or `micromamba` |
+| `conda` | exactly one of `name` and `prefix`; `tool`: `conda`, `mamba`, or `micromamba`; `exe` |
 | `modules` | `load` (required list), `purge`, `inner` |
-| `docker`, `podman` | `image` (required), `mounts`, `gpus`, `extra_args` |
+| `docker`, `podman` | `image` (required), `mounts`, `gpus`, `extra_args`, `pull`, `user` |
 | `apptainer` | `image` (required), `mounts`, `nv` or `gpus`, `cache`, `extra_args` |
 
 `mounts` entries are `SOURCE:/TARGET` or `SOURCE:/TARGET:ro|rw`. `gpus` is `all`, a count, a
@@ -95,13 +95,50 @@ agree when both are given.
 
 ### Built environments and their identity
 
-`bare`, `venv`, and `uv` are built. Each reports an identity of the form `lock=<hash>;python=<version>`
-(the `lock=` part only when known), which enters the run record and the inputs hash
-([Run format](run-format.md#environment-identity)).
+`bare`, `venv`, `uv`, `conda`, `docker`, and `podman` are built. The first four report an identity of the form
+`lock=<hash>;python=<version>` (the `lock=` part only when known); a container reports `image=<digest>`. The identity
+enters the run record and the inputs hash ([Run format](run-format.md#environment-identity)).
 
 - `bare` runs the configured `interpreter`, or `python3`, with nothing around it. Identity: the interpreter's version.
 - `venv` runs `<path>/bin/python` of an existing environment and puts `<path>/bin` first on `PATH`. A missing environment is an error. Identity: the version and the hash of `pip freeze` (or `uv pip freeze` for an environment without pip); the `requirements` file's hash stands in when neither runs.
 - `uv` runs `uv run`. With a `uv.lock` in `project` (default the project root) it runs `uv run --frozen`, so uv installs what the lock says. `frozen: true` makes a missing lock an error. Without a lock, preparing the environment runs plain `uv run`, which resolves the dependencies and writes a `uv.lock` (when there is a `pyproject.toml`); the run is frozen to it and the identity holds its hash. Commit the lock for a reproducible identity. Identity: the hash of `uv.lock` and the Python version that `uv run` uses.
+
+- `conda` runs `<exe> run --no-capture-output -p PREFIX ...` (`-n NAME` for a `name`). `tool` picks `conda` (default), `mamba`, or `micromamba`, and `exe` gives the program when it is not on `PATH`. Without `exe`, acadus-exp looks on `PATH`, then at `CONDA_EXE` and `MAMBA_EXE`, then in `~/miniconda3`, `~/anaconda3`, `~/miniforge3`, `~/mambaforge`, and `/opt/conda`. `--no-capture-output` is passed to `conda` only; `mamba` and `micromamba` stream the output without it. A relative `prefix` resolves against the code directory. Identity: the Python version of the environment, and the hash of the normalised `conda list --explicit` (sorted package URLs with their builds, comment lines dropped) followed by the `name==version` lines of the packages pip installed (`--explicit` leaves those out). `conda env export --no-builds` was not chosen because it drops the builds and carries the environment's name and prefix. `targets check` reports a missing tool or environment.
+- `docker` and `podman` run `<tool> run --rm`; see below.
+
+### Containers: `docker` and `podman`
+
+Settings: `image` (required, no spaces), `mounts`, `gpus`, `extra_args`, `pull`, and `user`.
+
+The host helper runs outside the container. It starts the `docker run` or `podman run` process as the job's command, so `status.json`, the logs, the output hashes, and cancel work as for every environment, and the host needs no Python in the image for them. Running the helper inside the container, for a host without `python3`, is not built.
+
+What the line contains:
+
+| Part | Value |
+|---|---|
+| name | `acadus-<run id>`, with characters Docker rejects replaced by `_`, so a cancelled run's container can be removed |
+| `--init` | a small init process as PID 1, which forwards SIGTERM; without it a command that installs no signal handler ignores the stop signal as PID 1 |
+| code directory | mounted at `/work`, which is also the working directory (`/work/<cwd>` when the producer sets `cwd`) |
+| run directory | mounted at `/acadus/run`, and named by `ACADUS_RUN_DIR` |
+| `mounts` | `SOURCE:/TARGET[:ro\|rw]`; a relative or `~` source resolves against the code directory, a bare name is a named volume |
+| variables | `-e NAME` for each variable of the job (the producer's `env`, the parameters, the target's `env_vars`, `ACADUS_RUN_ID`, `ACADUS_PRODUCER_ID`, `ACADUS_SEED`), so values come from the process environment and never from the argument list. `ACADUS_PROJECT_ROOT` is `/work` inside |
+| `extra_args` | appended as given, before the image. Use `--entrypoint` here for an image whose entrypoint is not a shell or interpreter, since the command's argv follows the image name |
+
+The project folder is the only host path a container sees, so a producer must use paths relative to it. Outputs are written into the mounted code directory, where the artifact hashing finds them.
+
+**User mapping.** `user` is `true` (the default), `false`, or `"UID:GID"`. For docker, the default adds `--user <uid>:<gid>` of the invoking user and `HOME=/tmp`, so files written to the mounted folders belong to that user and not to root. For podman, the default adds nothing: a rootless podman maps the invoking user to the container's root, which gives the same ownership. `false` adds no mapping. An explicit `"UID:GID"` adds `--user` (and `--userns=keep-id` for podman).
+
+**GPUs.** `gpus` is `all`, a count, a device list (`0,1`), or `false`. Docker gets `--gpus all`, `--gpus 2`, or `--gpus "device=0,1"` and needs the NVIDIA Container Toolkit. Podman uses CDI: `--device nvidia.com/gpu=all`, or one `--device nvidia.com/gpu=N` per index (a count of 2 is devices 0 and 1); generate the CDI specification once with `nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml`. `targets check` warns, and does not fail, when no GPU support is found.
+
+**Pull policy.** `pull: missing` (the default) pulls the image only when it is not present, `always` pulls on every run, and `never` fails when the image is not present. The pull happens while the run is being prepared, before the record is written as `queued`.
+
+**Identity.** The image's content digest: the first repository digest, else the image id. It is read on every run, so a tag that moved gives a new identity. The run record's identity is `image=sha256:...`, as [Run format](run-format.md#environment-identity) specifies. The Python version inside the image (`python3`, else `python`, one short `run` per digest) goes into the record's `details` and `env_signature`, and is cached in `$XDG_CACHE_HOME/acadus-exp/image-python.json` (default `~/.cache`). A python producer needs an image with Python; a `command` producer does not.
+
+**`targets check`.** The tool is present, the daemon answers (`docker info`; for podman, `podman info` with rootless or rootful reported), the image is present or the registry knows it (`manifest inspect`, a warning when it cannot tell), the GPU support when `gpus` is set, and the mount sources exist.
+
+**Cleanup.** When a run is finalized, `docker rm -f <name>` (or `podman rm -f`) removes a container that a killed `run` process left behind, which happens when the grace period of a cancel or a timeout runs out.
+
+`data` mappings of a target are not mounted yet; the environment has a `data_mounts` attribute for them.
 
 ### Why `modules` is an environment and `setup` also exists
 

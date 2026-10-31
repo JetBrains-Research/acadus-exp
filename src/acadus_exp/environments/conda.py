@@ -34,6 +34,14 @@ INSTALL_DIRS = ("~/miniconda3", "~/anaconda3", "~/miniforge3", "~/mambaforge", "
 ENV_VARS = {"conda": ("CONDA_EXE",), "mamba": ("MAMBA_EXE", "CONDA_EXE"), "micromamba": ("MAMBA_EXE",)}
 
 
+def _packages(text: str) -> list[dict]:
+    """The package entries of `list --json`: a list for conda, and possibly a mapping that holds one for other tools."""
+    data = json.loads(text)
+    if isinstance(data, dict):
+        data = next((v for v in data.values() if isinstance(v, list)), [])
+    return [p for p in data if isinstance(p, dict)]
+
+
 class CondaEnvironment:
     kind: ClassVar[str] = "conda"
     api_version: ClassVar[int] = API_VERSION
@@ -114,7 +122,7 @@ class CondaEnvironment:
             js = self._tool_run("list", *self._selector(), "--json")
             if js.returncode == 0:
                 try:
-                    pip = sorted(f"{p['name']}=={p['version']}" for p in json.loads(js.stdout) if p.get("channel") == "pypi")
+                    pip = sorted(f"{p['name']}=={p['version']}" for p in _packages(js.stdout) if p.get("channel") == "pypi")
                 except (ValueError, KeyError, TypeError):
                     pass
         except HostError as e:

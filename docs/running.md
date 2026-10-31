@@ -2,7 +2,7 @@
 
 `acadus-exp run PRODUCER` runs a producer from the manifest on a target and writes a run
 record (version 2, see [Run format](run-format.md)) into `.acadus/runs/`. This page covers the
-local pipeline: host `local`, scheduler `direct`, and the environments `bare`, `venv`, and `uv`.
+local pipeline: host `local`, scheduler `direct`, and the environments `bare`, `venv`, `uv`, `conda`, `docker`, and `podman`.
 Targets with other hosts, schedulers, environments, or `code: sync` and `code: clone` are refused
 with the code `not-available`.
 
@@ -62,6 +62,27 @@ parameters as `ACADUS_PARAM_<NAME>` (with `params_style` `env` or `both`), and:
 
 Values reach the job through its environment and never through its argument list.
 
+## Running in a container
+
+With `env: {kind: docker, image: ...}` or `podman`, the job's command is `docker run --rm ...` (see
+[Compute configuration](configuration.md#containers-docker-and-podman) for every setting). The helper stays on
+the host, so the state, logs, and hashes are those of any other run. The project folder is mounted at `/work`
+and is the working directory, which means a script's relative paths and its outputs land in the project, owned
+by the invoking user, and the client hashes them where they are. The run directory is mounted at `/acadus/run`.
+Inside the container `ACADUS_PROJECT_ROOT` is `/work`. The image is pulled when it is missing (`pull: missing`),
+and the record's environment identity is `image=<digest>`.
+
+```yaml
+targets:
+  box:
+    host: local
+    scheduler: direct
+    env: {kind: docker, image: "python:3.12-slim", mounts: ["/data/corpus:/corpus:ro"]}
+```
+
+A conda environment works the same way from the outside: `env: {kind: conda, name: exp}` runs the command
+through `conda run`.
+
 ## States
 
 `queued`, `running`, `finished`, `failed`, `cancelled`, `lost`: one definition, `acadus_exp.interfaces.JobState`,
@@ -101,7 +122,7 @@ ends. A run in progress is read from its run directory, an ended one from `.acad
 `cancel RUN` sends SIGTERM to the helper, which sends SIGTERM to the command's process group, waits
 the grace period (10 s; the variable `ACADUS_EXP_GRACE` sets it in seconds for the runs a command starts), sends SIGKILL, and records `cancelled`. If the helper itself does not answer within the grace
 period plus 5 s, acadus-exp kills the helper and the command's group, and the run is recorded as
-`cancelled`. `cancel` returns after the run has ended. Cancelling a run that has ended does nothing and
+`cancelled`. For a container run the container is stopped through the same signal: `docker run` forwards SIGTERM to the container's init process, which stops the command, and the finalizer removes the container by name (`acadus-<run id>`) if the grace period ran out. `cancel` returns after the run has ended. Cancelling a run that has ended does nothing and
 prints `{"status": "no-op", ...}`, so cancelling twice is safe. A lost run cannot be cancelled and gives `no-op` too.
 
 In `--wait` mode, SIGINT (Ctrl-C) or SIGTERM sent to the `acadus-exp run` process cancels the job

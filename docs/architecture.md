@@ -70,11 +70,11 @@ Acadus plugin and acadus-kb read.
 
 | Part | Status |
 |---|---|
-| Command line: `doctor`, `emit-manifest`, `export`, `manifest check`, `manifest migrate`, `targets list`, `targets show`, `targets check`, `run`, `status`, `logs`, `cancel`, `runs` | built |
+| Command line: `doctor`, `emit-manifest`, `export`, `manifest check`, `manifest migrate`, `targets list`, `targets show`, `targets check`, `run`, `status`, `logs`, `cancel`, `runs`, `serve mcp`, `agent install` | built |
 | Artifact helper `acadus_exp.artifact`, and the `acadus` import shim | built |
 | Host helper `acadus_exp/helper/acadus_helper.py` (Python 3.8 or later, standard library only) | built |
 | Experiments: sweeps over parameters and seeds, aggregation, export | planned |
-| MCP server (the `mcp` extra installs the SDK; there is no server yet) | planned |
+| MCP server `acadus-exp serve mcp` and `agent install` | built |
 
 ## Layout of the code
 
@@ -96,7 +96,8 @@ Acadus plugin and acadus-kb read.
 | `acadus_exp.runs` | The run pipeline: start, track, finalize, cancel, logs |
 | `acadus_exp.runstore` | Records, job files, and producer locks under `.acadus/` |
 | `acadus_exp.checks` | `targets check` |
-| `acadus_exp.hosts`, `schedulers`, `environments` | `local`; `direct`; `bare`, `venv`, `uv` |
+| `acadus_exp.hosts`, `schedulers`, `environments` | `local`; `direct`; `bare`, `venv`, `uv`, `conda`, `docker`, `podman` |
+| `acadus_exp.mcp_server`, `acadus_exp.agents` | The MCP tools and server; registering the server with Claude Code and Codex |
 | `acadus_exp.errors` | `ExpError`, the failure of the command line |
 | `acadus_exp.problems` | The located problem record shared by the checks |
 | `acadus` | The deprecated import shim |

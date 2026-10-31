@@ -46,16 +46,16 @@ acadus-exp is under development. What exists today:
   discovers implementations through entry points, and the built-in `python` and `command`
   runners. `doctor` reports the registry and any configuration problems.
 - `acadus-exp run`, `status`, `logs`, `cancel`, `runs`, and `targets check` for local targets: host
-  `local`, scheduler `direct`, environments `bare`, `venv`, and `uv`. A run is a detached job whose
+  `local`, scheduler `direct`, environments `bare`, `venv`, `uv`, `conda`, `docker`, and `podman`. A run is a detached job whose
   state, log hashes, and output hashes come from the host helper, and it ends as a version 2 record.
   See [Running a producer](docs/running.md).
+- `acadus-exp serve mcp`, an MCP server with `doctor`, `manifest_check`, `targets_list`, `targets_check`, `run`, `status`, `logs`, `cancel`, `runs`, and `export`, and `acadus-exp agent install claude|codex`. See [MCP server](docs/mcp.md).
 - The artifact helper, `acadus_exp.artifact`, which a script uses to declare
   its figures and values and to write a run record.
 - A deprecated `acadus` import that forwards to the helper, for projects that
   still import `acadus-provenance`'s package.
 
-Remote hosts, Slurm, the other environments (`conda`, `docker`, `podman`, `apptainer`, `modules`), experiments, and the
-MCP server are planned and are not built. [Architecture](docs/architecture.md)
+Remote hosts, Slurm, the other environments (`apptainer`, `modules`), and experiments are planned and are not built. [Architecture](docs/architecture.md)
 separates what is planned from what exists.
 
 ## Install
@@ -134,6 +134,7 @@ output, and `-q` prints only that line. See [Commands](docs/cli.md).
 - [Compute configuration](docs/configuration.md): layers, targets, validation
 - [Running a producer](docs/running.md): the local pipeline, states, locks, cancel
 - [Commands](docs/cli.md)
+- [MCP server](docs/mcp.md): tools for Claude Code, Codex, and other clients
 - [Architecture](docs/architecture.md): the planned layers and the run record
 - [Contributing](CONTRIBUTING.md) and the [changelog](CHANGELOG.md)
 

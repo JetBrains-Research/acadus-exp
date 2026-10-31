@@ -28,6 +28,7 @@ PAGES = [
     ("configuration", "docs/configuration.md", "Compute configuration"),
     ("running", "docs/running.md", "Running a producer"),
     ("cli", "docs/cli.md", "Commands"),
+    ("mcp", "docs/mcp.md", "MCP server"),
     ("run-format", "docs/run-format.md", "Run format"),
     ("architecture", "docs/architecture.md", "Architecture"),
 ]

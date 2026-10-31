@@ -166,3 +166,9 @@ def test_a_producer_runs_in_a_real_conda_environment(exp, tmp_path, capsys, monk
     assert rec["environment_identity"]["identity"].startswith("lock=sha256:") and ";python=3.12." in rec["environment_identity"]["identity"]
     assert f"prefix {prefix.resolve()}" in (exp.root / ".acadus" / "runs" / rec["stdout_file"]).read_text() or str(prefix) in (exp.root / ".acadus" / "runs" / rec["stdout_file"]).read_text()
     assert set(rec["outputs_hash"]) == {"o"}
+
+
+def test_list_json_may_be_a_mapping_that_holds_the_packages(tmp_path):
+    host = FakeHost({"python": RunResult(0, "3.12.3\n"), "--explicit": RunResult(0, EXPLICIT),
+                     "--json": RunResult(0, json.dumps({"packages": [{"name": "requests", "version": "2.1", "channel": "pypi"}, "junk"]}))})
+    assert make(tmp_path, host, name="e").identity()["lock_source"] == "conda list --explicit plus pip packages"

@@ -25,6 +25,8 @@ A failure prints `{"status": "failure", "reason": "..."}`.
 | `logs RUN` | Prints a run's stdout or stderr |
 | `cancel RUN` | Stops a run in progress |
 | `runs` | Lists the run records |
+| `serve mcp` | Serves the run commands to an MCP client over stdio ([MCP server](mcp.md)) |
+| `agent install\|uninstall claude\|codex` | Registers or removes the MCP server in Claude Code or Codex |
 
 The run commands are described in [Running a producer](running.md). More commands arrive with the pieces in [Architecture](architecture.md).
 
@@ -252,4 +254,28 @@ status is `failure`, with a `reason`, and the exit code 1 when a check failed. E
 | `git` | `git` is on `PATH` (a warning when not) |
 | `interpreter` | for `bare`: the interpreter runs and its version |
 | `environment`, `requirements` | for `venv`: the folder, its `bin/python`, and the requirements file |
+| `conda`, `environment`, `python` | for `conda`: the tool is found and runs (`conda`, `mamba`, or `micromamba`), the named environment or the prefix exists, and Python runs in it |
+| `docker` or `podman`, `daemon`, `image`, `gpus`, `mounts` | for a container: the binary, the daemon (`docker info`) or a working rootless podman, the image present or known to the registry (a warning when it cannot tell, a failure with `pull: never`), GPU support when `gpus` is set (a warning, never a failure), and the mount sources (a warning) |
 | `uv`, `project`, `lock` | for `uv`: `uv` runs, the project folder and `pyproject.toml` exist, `uv.lock` exists (a warning without it, a failure with `frozen: true`) |
+
+## serve mcp
+
+```sh
+acadus-exp --project PATH serve mcp
+```
+
+Starts the MCP server on stdio for the project. It needs the `mcp` extra (`pip install 'acadus-exp[mcp]'`) and
+a project. It prints no JSON line; stdout carries the protocol. See [MCP server](mcp.md).
+
+## agent
+
+```sh
+acadus-exp agent install claude|codex [--scope user|project|local] [--name NAME] [--dry-run]
+acadus-exp agent uninstall claude|codex [--scope ...] [--name NAME] [--dry-run]
+```
+
+`install` runs `claude mcp add` (scope `user` by default; `project` writes `.mcp.json`, `local` is private to this
+directory) or `codex mcp add` (which always writes `~/.codex/config.toml`) for `python -m acadus_exp --project
+ROOT serve mcp`, after removing a registration of the same name. `--dry-run` prints the commands and runs
+nothing. The result is `{"status": "success" | "partial", "agent", "scope", "server", "command", "steps"}`;
+`partial` means the agent's CLI is missing or failed, and `steps` holds the command to run yourself.
