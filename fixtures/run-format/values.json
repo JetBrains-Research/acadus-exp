@@ -706,6 +706,131 @@
       "expected": null
     },
     {
+      "name": "unsupported-fmt-index",
+      "content": "{\"a\": 2.5}",
+      "selector": "$.a",
+      "format": "%1$f",
+      "extracted": "2.5",
+      "expected": null,
+      "unsupported": true
+    },
+    {
+      "name": "unsupported-fmt-index-second",
+      "content": "{\"a\": 2.5}",
+      "selector": "$.a",
+      "format": "%2$.1f",
+      "extracted": "2.5",
+      "expected": null,
+      "unsupported": true
+    },
+    {
+      "name": "unsupported-fmt-previous-flag",
+      "content": "{\"a\": 2.5}",
+      "selector": "$.a",
+      "format": "%<f",
+      "extracted": "2.5",
+      "expected": null,
+      "unsupported": true
+    },
+    {
+      "name": "unsupported-fmt-hash-flag-f",
+      "content": "{\"a\": 2.5}",
+      "selector": "$.a",
+      "format": "%#.0f",
+      "extracted": "2.5",
+      "expected": null,
+      "unsupported": true
+    },
+    {
+      "name": "unsupported-fmt-hash-flag-d",
+      "content": "{\"a\": 2.5}",
+      "selector": "$.a",
+      "format": "%#d",
+      "extracted": "2.5",
+      "expected": null,
+      "unsupported": true
+    },
+    {
+      "name": "unsupported-fmt-exponent",
+      "content": "{\"a\": 2.5}",
+      "selector": "$.a",
+      "format": "%e",
+      "extracted": "2.5",
+      "expected": null,
+      "unsupported": true
+    },
+    {
+      "name": "unsupported-fmt-general",
+      "content": "{\"a\": 2.5}",
+      "selector": "$.a",
+      "format": "%g",
+      "extracted": "2.5",
+      "expected": null,
+      "unsupported": true
+    },
+    {
+      "name": "unsupported-fmt-string",
+      "content": "{\"a\": 2.5}",
+      "selector": "$.a",
+      "format": "%s",
+      "extracted": "2.5",
+      "expected": null,
+      "unsupported": true
+    },
+    {
+      "name": "unsupported-fmt-boolean",
+      "content": "{\"a\": 2.5}",
+      "selector": "$.a",
+      "format": "%b",
+      "extracted": "2.5",
+      "expected": null,
+      "unsupported": true
+    },
+    {
+      "name": "unsupported-fmt-hex-float",
+      "content": "{\"a\": 2.5}",
+      "selector": "$.a",
+      "format": "%a",
+      "extracted": "2.5",
+      "expected": null,
+      "unsupported": true
+    },
+    {
+      "name": "unsupported-fmt-hash-code",
+      "content": "{\"a\": 2.5}",
+      "selector": "$.a",
+      "format": "%h",
+      "extracted": "2.5",
+      "expected": null,
+      "unsupported": true
+    },
+    {
+      "name": "unsupported-fmt-newline",
+      "content": "{\"a\": 2.5}",
+      "selector": "$.a",
+      "format": "%.1f%n",
+      "extracted": "2.5",
+      "expected": null,
+      "unsupported": true
+    },
+    {
+      "name": "unsupported-fmt-datetime",
+      "content": "{\"a\": 2.5}",
+      "selector": "$.a",
+      "format": "%tY",
+      "extracted": "2.5",
+      "expected": null,
+      "unsupported": true
+    },
+    {
+      "name": "fmt-non-number-ignores-unsupported",
+      "content": "{\"a\": \"n/a\"}",
+      "selector": "$.a",
+      "format": "%e",
+      "extracted": "n/a",
+      "expected": "n/a"
+    },
+    {
       "name": "csv-nbsp-trim",
       "content": "a\n 5 \n",
       "selector": "csv:col=a,row=0",

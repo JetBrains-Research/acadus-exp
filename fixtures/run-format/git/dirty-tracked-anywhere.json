@@ -23,7 +23,8 @@
       "notes.txt": {
         "text": "changed\n"
       }
-    }
+    },
+    "stage": []
   },
   "script": "scripts/train.py",
   "own_files": [

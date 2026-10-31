@@ -1,0 +1,40 @@
+{
+  "name": "staged-new-file",
+  "description": "A new file that is staged is tracked, so it is not an untracked own file: it is in the diff, not in the untracked section.",
+  "files": {
+    "scripts/train.py": {
+      "text": "print(1)\n"
+    },
+    "data/in.csv": {
+      "text": "a\n1\n"
+    },
+    "notes.txt": {
+      "text": "hello\n"
+    }
+  },
+  "git": {
+    "init": true,
+    "commit": [
+      "scripts/train.py",
+      "notes.txt"
+    ],
+    "then_files": {
+      "data/in.csv": {
+        "text": "a\n1\n"
+      }
+    },
+    "stage": [
+      "data/in.csv"
+    ]
+  },
+  "script": "scripts/train.py",
+  "own_files": [
+    "data/in.csv"
+  ],
+  "expect": {
+    "in_git": true,
+    "has_commit": true,
+    "dirty": true,
+    "patch_hash": "sha256:73b6cc7d842f35dbe296847b594dbfb5361640043f0904149f85b0427babcc34"
+  }
+}

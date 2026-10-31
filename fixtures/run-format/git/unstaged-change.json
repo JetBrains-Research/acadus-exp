@@ -1,0 +1,39 @@
+{
+  "name": "unstaged-change",
+  "description": "The same change left unstaged gives the same diff against HEAD, so the same patch hash as staged-change.",
+  "files": {
+    "scripts/train.py": {
+      "text": "print(1)\n"
+    },
+    "data/in.csv": {
+      "text": "a\n1\n"
+    },
+    "notes.txt": {
+      "text": "hello\n"
+    }
+  },
+  "git": {
+    "init": true,
+    "commit": [
+      "scripts/train.py",
+      "data/in.csv",
+      "notes.txt"
+    ],
+    "then_files": {
+      "data/in.csv": {
+        "text": "a\n3\n"
+      }
+    },
+    "stage": []
+  },
+  "script": "scripts/train.py",
+  "own_files": [
+    "data/in.csv"
+  ],
+  "expect": {
+    "in_git": true,
+    "has_commit": true,
+    "dirty": true,
+    "patch_hash": "sha256:077039ed1b4066e39e613b9aaa31f25619e104599400cd0bdee135300841d0a1"
+  }
+}

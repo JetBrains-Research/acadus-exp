@@ -243,6 +243,20 @@ VALUES = [
     ("csv-selector-missing-row", "a,b\n1,2\n", "csv:col=a", None),
     ("csv-formatted", "epoch,acc\n1,0.5\n2,0.756\n", "csv:col=acc,row=last", ".1%"),
     ("csv-unicode-header", "größe,wert\n1,2\n", "csv:col=GRÖSSE,row=0", None),
+    ("unsupported-fmt-index", '{"a": 2.5}', "$.a", "%1$f"),
+    ("unsupported-fmt-index-second", '{"a": 2.5}', "$.a", "%2$.1f"),
+    ("unsupported-fmt-previous-flag", '{"a": 2.5}', "$.a", "%<f"),
+    ("unsupported-fmt-hash-flag-f", '{"a": 2.5}', "$.a", "%#.0f"),
+    ("unsupported-fmt-hash-flag-d", '{"a": 2.5}', "$.a", "%#d"),
+    ("unsupported-fmt-exponent", '{"a": 2.5}', "$.a", "%e"),
+    ("unsupported-fmt-general", '{"a": 2.5}', "$.a", "%g"),
+    ("unsupported-fmt-string", '{"a": 2.5}', "$.a", "%s"),
+    ("unsupported-fmt-boolean", '{"a": 2.5}', "$.a", "%b"),
+    ("unsupported-fmt-hex-float", '{"a": 2.5}', "$.a", "%a"),
+    ("unsupported-fmt-hash-code", '{"a": 2.5}', "$.a", "%h"),
+    ("unsupported-fmt-newline", '{"a": 2.5}', "$.a", "%.1f%n"),
+    ("unsupported-fmt-datetime", '{"a": 2.5}', "$.a", "%tY"),
+    ("fmt-non-number-ignores-unsupported", '{"a": "n/a"}', "$.a", "%e"),
     ("csv-nbsp-trim", "a\n\u00a05\u00a0\n", "csv:col=a,row=0", None),
 ]
 
@@ -251,12 +265,17 @@ def values_fixture():
     cases = []
     for name, content, selector, fmt in VALUES:
         raw = fp.extract_value(content, selector)
+        unsupported = False
         try:
             expected = None if raw is None else fp.format_value(raw, fmt)
-        except fp.FingerprintError as e:  # pragma: no cover
-            raise SystemExit(f"{name}: {e}")
-        cases.append({"name": name, "content": content, "selector": selector, "format": fmt,
-                      "extracted": raw, "expected": expected})
+        except fp.FingerprintError:
+            expected, unsupported = None, True
+        if name.startswith("unsupported-") != unsupported:
+            raise SystemExit(f"{name}: unsupported is {unsupported}")
+        case = {"name": name, "content": content, "selector": selector, "format": fmt, "extracted": raw, "expected": expected}
+        if unsupported:
+            case["unsupported"] = True
+        cases.append(case)
     write(HERE / "values.json", {"description": "Selector and format cases for value artifacts. `expected` is the formatted value, null when no value is found.",
                                  "cases": cases})
 
@@ -275,9 +294,9 @@ def canonical_fixture():
 
 # Git cases ---------------------------------------------------------------------------------
 
-def git_case(name, description, files, *, init=True, commit=(), then=None, own=(), script="scripts/train.py", ignore=None):
+def git_case(name, description, files, *, init=True, commit=(), then=None, stage=(), own=(), script="scripts/train.py", ignore=None):
     case = {"name": name, "description": description, "files": files, "git": {"init": init, "commit": list(commit),
-            "then_files": then or {}}, "script": script, "own_files": list(own)}
+            "then_files": then or {}, "stage": list(stage)}, "script": script, "own_files": list(own)}
     if ignore is not None:
         case["git"]["gitignore"] = ignore
     with tempfile.TemporaryDirectory() as tmp:
@@ -293,9 +312,9 @@ def setup_git(root, case):
     g = case["git"]
     if g.get("gitignore") is not None:
         (root / ".gitignore").write_text(g["gitignore"])
+    env = {**os.environ, "GIT_AUTHOR_NAME": "a", "GIT_AUTHOR_EMAIL": "a@x", "GIT_COMMITTER_NAME": "a", "GIT_COMMITTER_EMAIL": "a@x",
+           "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull}
     if g["init"]:
-        env = {**os.environ, "GIT_AUTHOR_NAME": "a", "GIT_AUTHOR_EMAIL": "a@x", "GIT_COMMITTER_NAME": "a", "GIT_COMMITTER_EMAIL": "a@x",
-               "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull}
         run = lambda *a: subprocess.run(["git", *a], cwd=root, env=env, check=True, capture_output=True)
         run("init", "-q", "-b", "main")
         if g["commit"]:
@@ -303,6 +322,8 @@ def setup_git(root, case):
             run("add", "--", *paths)
             run("commit", "-q", "-m", "init")
     put(root, g.get("then_files") or {})
+    if g["init"] and g.get("stage"):
+        subprocess.run(["git", "add", "--", *g["stage"]], cwd=root, env=env, check=True, capture_output=True)
 
 
 def git_cases():
@@ -326,7 +347,12 @@ def git_cases():
              own=["cache/x.bin"], ignore="cache/\n")
     git_case("no-commit-yet", "A repository with no commit: in_git is true, there is no commit, and the producer's files are untracked.",
              base, commit=[], own=own)
-    git_case("staged-change", "A staged change is part of `git diff HEAD`.", base, commit=tracked, then={"data/in.csv": t("a\n3\n")}, own=own)
+    git_case("staged-change", "A change that is staged with `git add` is part of `git diff HEAD`.", base, commit=tracked,
+             then={"data/in.csv": t("a\n3\n")}, stage=["data/in.csv"], own=own)
+    git_case("unstaged-change", "The same change left unstaged gives the same diff against HEAD, so the same patch hash as staged-change.", base,
+             commit=tracked, then={"data/in.csv": t("a\n3\n")}, own=own)
+    git_case("staged-new-file", "A new file that is staged is tracked, so it is not an untracked own file: it is in the diff, not in the untracked section.", base,
+             commit=["scripts/train.py", "notes.txt"], then={"data/in.csv": t("a\n1\n")}, stage=["data/in.csv"], own=own)
 
 
 # Records and exports -----------------------------------------------------------------------

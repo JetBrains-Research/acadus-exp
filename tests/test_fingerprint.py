@@ -44,6 +44,10 @@ def test_fixture_pairs_that_must_agree_or_differ():
 def test_value_fixture(case):
     raw = fp.extract_value(case["content"], case["selector"])
     assert raw == case["extracted"]
+    if case.get("unsupported"):
+        with pytest.raises(fp.FingerprintError):
+            fp.format_value(raw, case["format"])
+        return
     assert (None if raw is None else fp.format_value(raw, case["format"])) == case["expected"]
 
 
@@ -163,3 +167,19 @@ def test_value_file_with_invalid_utf8_is_read_with_replacement(tmp_path):
     (tmp_path / "m.json").write_bytes(b'{"a": "\xff"}')
     a = fp.ArtifactDecl("a", "value", "m.json", "$.a")
     assert fp.formatted_value(tmp_path, a) == "�"
+
+
+def test_patch_hash_is_omitted_when_git_diff_fails(tmp_path, monkeypatch):
+    setup = {"files": {"a.txt": {"text": "1"}}, "git": {"init": True, "commit": ["a.txt"], "then_files": {"a.txt": {"text": "2"}}, "stage": []},
+             "script": "a.txt", "own_files": []}
+    setup_git(tmp_path, setup)
+    assert fp.inspect_git(tmp_path / "a.txt", [], tmp_path).patch_hash is not None
+    real = fp._git
+    monkeypatch.setattr(fp, "_git", lambda cwd, *a, **k: None if "diff" in a else real(cwd, *a, **k))
+    st = fp.inspect_git(tmp_path / "a.txt", [], tmp_path)
+    assert st.dirty and st.patch_hash is None
+
+
+def test_staged_and_unstaged_changes_have_the_same_patch():
+    by = {c["name"]: c["expect"] for c in GIT}
+    assert by["staged-change"]["patch_hash"] == by["unstaged-change"]["patch_hash"] is not None

@@ -48,7 +48,7 @@ def test_v1_defaults():
 
 def test_v1_environment_identity_from_signature():
     rec = rf.record_from_dict({"producer_id": "p", "env_signature": {"python_version": "3.12.4", "deps_hash": "ab", "interpreter_path": "/x"}}, "p-1")
-    assert rec.environment_identity == {"kind": "bare", "identity": "deps=ab;python=3.12.4"}
+    assert rec.environment_identity == {"kind": "bare", "identity": "lock=ab;python=3.12.4"}
     assert rec.env_signature["interpreter_path"] == "/x"
 
 

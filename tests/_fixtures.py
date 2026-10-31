@@ -30,15 +30,17 @@ def setup_git(root: Path, case: dict) -> None:
     g = case["git"]
     if g.get("gitignore") is not None:
         (root / ".gitignore").write_text(g["gitignore"])
-    if g["init"]:
-        env = {**os.environ, "GIT_AUTHOR_NAME": "a", "GIT_AUTHOR_EMAIL": "a@x", "GIT_COMMITTER_NAME": "a",
+    env = {**os.environ, "GIT_AUTHOR_NAME": "a", "GIT_AUTHOR_EMAIL": "a@x", "GIT_COMMITTER_NAME": "a",
                "GIT_COMMITTER_EMAIL": "a@x", "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull}
 
-        def run(*a):
-            subprocess.run(["git", *a], cwd=root, env=env, check=True, capture_output=True)
+    def run(*a):
+        subprocess.run(["git", *a], cwd=root, env=env, check=True, capture_output=True)
 
+    if g["init"]:
         run("init", "-q", "-b", "main")
         if g["commit"]:
             run("add", "--", *(list(g["commit"]) + ([".gitignore"] if g.get("gitignore") is not None else [])))
             run("commit", "-q", "-m", "init")
     materialize(root, g.get("then_files") or {})
+    if g["init"] and g.get("stage"):
+        run("add", "--", *g["stage"])

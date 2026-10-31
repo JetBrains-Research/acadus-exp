@@ -612,7 +612,7 @@ def kotlin_to_double(raw: str) -> float | None:
     return -v if sign == "-" else v
 
 
-_SPEC = re.compile(r"%([-#+ 0,(]*)([0-9]+)?(\.[0-9]+)?([a-zA-Z%])")
+_SPEC = re.compile(r"%([0-9]+\$)?([-#+ 0,(<]*)([0-9]+)?(\.[0-9]+)?([tT])?([a-zA-Z%])")
 
 
 class _JavaFormatError(Exception):
@@ -622,8 +622,6 @@ class _JavaFormatError(Exception):
 def _format_f(number: float, flags: str, width: int | None, precision: int | None) -> str:
     if len(set(flags)) != len(flags):
         raise _JavaFormatError("duplicate flags")
-    if "#" in flags:
-        raise FingerprintError("the '#' flag of %f is not supported")
     if ("-" in flags or "0" in flags) and width is None:
         raise _JavaFormatError("missing width")
     if "-" in flags and "0" in flags:
@@ -680,7 +678,16 @@ def java_format(fmt: str, number: float) -> str:
         m = _SPEC.match(fmt, j)
         if not m:
             raise _JavaFormatError("unknown conversion")
-        flags, width, prec, conv = m.group(1), m.group(2), m.group(3), m.group(4)
+        index, flags, width, prec, time_prefix, conv = m.groups()
+        # Valid in Java, outside the supported set: the reference refuses instead of guessing.
+        if index:
+            raise FingerprintError("argument indexes (%1$f) are not supported")
+        if "<" in flags:
+            raise FingerprintError("the '<' flag is not supported")
+        if "#" in flags:
+            raise FingerprintError("the '#' flag is not supported")
+        if time_prefix:
+            raise FingerprintError("date and time conversions are not supported")
         w = int(width) if width else None
         p = int(prec[1:]) if prec else None
         if conv == "f":
@@ -895,14 +902,18 @@ def inspect_git(script: Path, own_files: list[str], base: Path) -> GitState:
     return state
 
 
-def patch_hash_of(root: Path, has_head: bool, untracked: list[str]) -> str:
+def patch_hash_of(root: Path, has_head: bool, untracked: list[str]) -> str | None:
     """The hash of what a dirty run used that no commit holds: SHA-256 over the bytes of
     `git diff --binary --full-index HEAD` (empty before the first commit), then for each untracked or
-    ignored own file in UTF-16 order `NUL "untracked:" path NUL sha256:<hex of its bytes>`."""
+    ignored own file in UTF-16 order `NUL "untracked:" path NUL sha256:<hex of its bytes>`. None when
+    `git diff` fails (a missing patch hash says the patch could not be computed; empty output is a
+    valid, empty diff)."""
     h = hashlib.sha256()
     if has_head:
         diff = _git(root, *DIFF_ARGS)
-        h.update(diff or b"")
+        if diff is None:
+            return None
+        h.update(diff)
     for rel in untracked:
         full = root / rel
         if not full.is_file():

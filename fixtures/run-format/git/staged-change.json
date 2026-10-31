@@ -1,6 +1,6 @@
 {
   "name": "staged-change",
-  "description": "A staged change is part of `git diff HEAD`.",
+  "description": "A change that is staged with `git add` is part of `git diff HEAD`.",
   "files": {
     "scripts/train.py": {
       "text": "print(1)\n"
@@ -23,7 +23,10 @@
       "data/in.csv": {
         "text": "a\n3\n"
       }
-    }
+    },
+    "stage": [
+      "data/in.csv"
+    ]
   },
   "script": "scripts/train.py",
   "own_files": [

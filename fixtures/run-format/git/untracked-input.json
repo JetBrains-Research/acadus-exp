@@ -18,7 +18,8 @@
       "scripts/train.py",
       "notes.txt"
     ],
-    "then_files": {}
+    "then_files": {},
+    "stage": []
   },
   "script": "scripts/train.py",
   "own_files": [

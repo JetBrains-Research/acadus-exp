@@ -47,7 +47,7 @@
       "fingerprint_version": 1,
       "environment_identity": {
         "kind": "bare",
-        "identity": "deps=0123456789abcdef;python=3.12.4"
+        "identity": "lock=0123456789abcdef;python=3.12.4"
       },
       "started_at": "2026-10-30T09:15:00"
     },

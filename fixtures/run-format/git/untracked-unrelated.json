@@ -23,7 +23,8 @@
       "scratch.txt": {
         "text": "tmp\n"
       }
-    }
+    },
+    "stage": []
   },
   "script": "scripts/train.py",
   "own_files": [

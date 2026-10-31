@@ -23,7 +23,8 @@
       "data/in.csv": {
         "text": "a\n2\n"
       }
-    }
+    },
+    "stage": []
   },
   "script": "scripts/train.py",
   "own_files": [

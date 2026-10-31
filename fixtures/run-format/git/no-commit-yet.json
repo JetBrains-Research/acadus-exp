@@ -15,7 +15,8 @@
   "git": {
     "init": true,
     "commit": [],
-    "then_files": {}
+    "then_files": {},
+    "stage": []
   },
   "script": "scripts/train.py",
   "own_files": [

@@ -118,6 +118,7 @@ fun main(args: Array<String>) {
     }
     for (c in Json.parseToJsonElement(File(dir, "values.json").readText()).jsonObject["cases"]!!.jsonArray) {
         val o = c.jsonObject
+        if (o["unsupported"]?.jsonPrimitive?.booleanOrNull == true) continue  // Java formats these; the spec refuses them
         val extracted = extractValue(o["content"]!!.jsonPrimitive.content, o["selector"]!!.jsonPrimitive.content)
         val fmt = (o["format"] as? JsonPrimitive)?.contentOrNull
         val formatted = extracted?.let { JsonSelector.formatValue(it, fmt) }

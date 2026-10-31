@@ -29,7 +29,9 @@ version 2.
 A record is one JSON object, written as UTF-8. Absent keys mean the "if absent"
 column. A writer leaves a key out when it has no value, and a reader treats a
 JSON `null` like an absent key. Unknown keys must be kept when a record is
-rewritten.
+rewritten. One exception to "leave a key out when it has no value": a version 2
+record always carries the key `timestamp`, as `null` when there is no time, so a
+writer that omits nulls must still emit it.
 
 ### Fields from version 1
 
@@ -39,9 +41,9 @@ rewritten.
 | `script` | string | no | The producer's script, relative to the project root. An absolute path means the script is outside the project | none |
 | `inputs` | list of string | no | The producer's declared inputs and globs, as the manifest had them | `[]` |
 | `artifacts` | list of artifact | no | The declared artifacts: `id`, `kind` (`figure` or `value`), `path`, and for a value `selector` and `format`, both optional | `[]` |
-| `exit_code` | integer | no | The command's exit code. Left out while the run is `queued` or `running` | `0` |
+| `exit_code` | integer | no | The command's exit code. Left out while the run is `queued` or `running`, and when the command never started | v1 record: `0`. v2 record: none. An absent `exit_code` in a v2 record means the run never produced one; the default of 0 applies only to version 1 records |
 | `env_signature` | object | no | `python_version`, `interpreter_path`, `deps_hash`, each optional. Kept for readers of version 1. A version 2 writer leaves out `interpreter_path`. It is not part of the fingerprint in version 2 | none |
-| `timestamp` | string | yes in v2 (may be null) | When the run was created: its id's time as an ISO-8601 UTC instant. In version 1 this was the start | the time inside `run_id`, else none |
+| `timestamp` | string or null | yes in v2: the key must be present, and its value may be null | When the run was created: its id's time as an ISO-8601 UTC instant. In version 1 this was the start | v1 record: the time inside `run_id`, else none. A v2 record without the key is invalid |
 | `duration_ms` | integer | no | Milliseconds from `started_at` to `ended_at` | none |
 | `stdout_file`, `stderr_file` | string | no | File names (in `.acadus/runs/`) of the captured streams. Absent when the stream was empty | none |
 | `timed_out` | boolean | no | The run was stopped for exceeding its time limit | `false` |
@@ -329,9 +331,18 @@ The set this specification fixes is: literal text, `%%`, and
 under Java's rules. In particular **Java rounds half up on the shortest
 decimal digits of the double**, not on its exact binary value: `1.005` with
 `.2f` gives `1.01`, `0.125` gives `0.13`, `2.5` with `.0f` gives `3`, and
-`-0.001` gives `-0.00`. Other valid Java conversions (`%e`, `%g`, `%s`,
-`%b`, `%a`, `%n`, the `#` flag, argument indexes) are outside the set. A
-reference implementation raises an error on them. The plugin's current
+`-0.001` gives `-0.00`.
+
+Outside the set, and refused by the reference with an error as soon as a number
+is formatted (text that is not a number never reaches the format): the
+conversions `%e`, `%E`, `%g`, `%G`, `%s`, `%S`, `%b`, `%B`, `%a`, `%A`, `%h`,
+`%H`, `%n`, the date and time conversions (`%t`, `%T`), the `#` flag in any
+conversion, the `<` flag, and argument indexes (`%1$f`). An implementation must
+not format them even though Java does. Where Java throws within the set's syntax
+(`%d`, `%x`, `%o`, `%c` on a double, unknown letters), the raw text stays, as
+above.
+
+The plugin's current
 `String.format` call uses the default locale, which differs from `Locale.ROOT`
 on a machine set to a locale that writes `,` as the decimal separator; the plugin
 must pass `Locale.ROOT`.
@@ -373,7 +384,7 @@ in order:
    relative to the repository root (a folder reported by git is expanded to its
    files): `NUL "untracked:"`, the path in UTF-8, `NUL`, and the file's hash.
 
-A clean run has no `patch_hash`. Binary diffs depend on git's zlib output, so a
+A clean run has no `patch_hash`. When `git diff` fails (a nonzero exit, or git cannot run) the patch could not be computed and `patch_hash` is omitted even though the tree is dirty; empty output is a valid empty diff and is hashed. The diff covers staged and unstaged changes alike, so a change gives the same patch hash whether or not it is staged; a new file that is staged is tracked and appears in the diff, not in the untracked section. Binary diffs depend on git's zlib output, so a
 patch hash that includes a binary change may differ between git builds.
 
 ### Differences from version 1
@@ -411,7 +422,7 @@ values, and a reader that rewrites it writes version 2 with them:
 | `ended_at` | `timestamp` plus `duration_ms` when both exist |
 | `state_history` | one entry, the derived state at `ended_at` (else `timestamp`) |
 | `fingerprint_version` | 1 |
-| `environment_identity` | `{kind: bare, identity: "deps=<deps_hash>;python=<python_version>"}` from `env_signature`, leaving out missing parts; none when there is no signature |
+| `environment_identity` | `{kind: bare, identity: "lock=<deps_hash>;python=<python_version>"}` from `env_signature` (`deps_hash` is a hash of the installed packages, which is what `lock=` names for a bare environment), leaving out missing parts; none when there is no signature |
 | `in_git`, `produced_dirty`, `timed_out`, `cancelled` | the record's, else `true`, `false`, `false`, `false` |
 | every other new field | absent |
 

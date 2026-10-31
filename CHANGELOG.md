@@ -44,6 +44,7 @@
 - Fixtures in `fixtures/run-format/` for the plugin's tests, with a Kotlin check (`kotlin-check/`) that recomputes the parts version 1 defined with the plugin's own code.
 - `acadus-exp export RUN` writes the `acadus-run/2` export of a finished run.
 - `ExpError` can carry extra keys, which the failure line prints.
+- Run format fixes found by the plugin: the staged-change git fixture really stages, the reference refuses every unsupported format conversion and flag (`%1$f`, `<`, `#`, `%t`), a failed `git diff` omits `patch_hash`, a version 1 signature maps to `lock=` like the other environments, and the spec states the `exit_code` and `timestamp` rules for version 2.
 
 ### Manifest version 2, compute configuration, and extension interfaces
 

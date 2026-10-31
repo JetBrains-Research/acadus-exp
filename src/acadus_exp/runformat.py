@@ -265,7 +265,7 @@ def _identity_from_signature(sig: dict | None) -> dict | None:
         return None
     pairs = []
     if sig.get("deps_hash"):
-        pairs.append(f"deps={sig['deps_hash']}")
+        pairs.append(f"lock={sig['deps_hash']}")
     if sig.get("python_version"):
         pairs.append(f"python={sig['python_version']}")
     return {"kind": "bare", "identity": ";".join(pairs)} if pairs else None

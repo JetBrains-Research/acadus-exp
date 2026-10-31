@@ -39,7 +39,7 @@ The hashes of one producer in one folder.
 `cases`: each has `content` (the file's text), `selector`, `format` (or null), the
 `extracted` text (null when nothing is found), and the `expected` formatted
 value (null when nothing is found). The formats listed are the supported set of
-the specification. Cases whose names end in `falls-back` are formats where Java's
+the specification. Cases named `unsupported-*` carry `"unsupported": true` and `expected: null`: a runner must raise an error for them, as the specification lists, and must not format them. Cases whose names end in `falls-back` are formats where Java's
 `String.format` throws and the raw text stays.
 
 ## `canonical-json.json`
@@ -52,7 +52,7 @@ parsed value.
 The git rules of the dirty flag and the patch hash. Build a folder from `files`;
 if `git.init`, run `git init`, add the paths in `git.commit` (plus `.gitignore`
 when `git.gitignore` is given, written before the commit) and commit; then write
-`git.then_files`. Inspect from `script` with `own_files` (the producer's script,
+`git.then_files`, then run `git add` on the paths in `git.stage` (a staged change). Inspect from `script` with `own_files` (the producer's script,
 inputs, and file arguments, globs allowed) and compare `expect.in_git`,
 `has_commit`, `dirty`, and `patch_hash` (null when clean). Commit ids differ
 between runs, so the cases do not record them.
