@@ -513,6 +513,36 @@ def cmd_targets_check(args) -> dict:
             **({"reason": f"{failed} check{'s' if failed != 1 else ''} failed"} if failed else {})}
 
 
+def cmd_experiment_run(args) -> dict:
+    from . import experiment_cmds
+    return experiment_cmds.cmd_run(args)
+
+
+def cmd_experiment_status(args) -> dict:
+    from . import experiment_cmds
+    return experiment_cmds.cmd_status(args)
+
+
+def cmd_experiment_cancel(args) -> dict:
+    from . import experiment_cmds
+    return experiment_cmds.cmd_cancel(args)
+
+
+def cmd_experiment_list(args) -> dict:
+    from . import experiment_cmds
+    return experiment_cmds.cmd_list(args)
+
+
+def cmd_experiment_compare(args) -> dict:
+    from . import experiment_cmds
+    return experiment_cmds.cmd_compare(args)
+
+
+def cmd_experiment_export(args) -> dict:
+    from . import experiment_cmds
+    return experiment_cmds.cmd_export(args)
+
+
 def cmd_serve(args) -> dict:
     root = _require_project(args)
     try:
@@ -610,6 +640,9 @@ def build_parser() -> argparse.ArgumentParser:
     ru.add_argument("--state", choices=interfaces_states(), help="only runs in this state")
     ru.add_argument("--limit", type=int, default=50, metavar="N", help="at most N runs (default 50, 0 for all)")
     ru.set_defaults(func=cmd_runs)
+
+    from . import experiment_cmds
+    experiment_cmds.add_parsers(sub, common)
 
     se = sub.add_parser("serve", help="serve mcp: the run commands as an MCP server on stdio, for the project given by --project")
     se.add_argument("what", choices=["mcp"])

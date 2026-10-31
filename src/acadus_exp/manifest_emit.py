@@ -56,6 +56,8 @@ def merge_run_records(project_root: str = ".") -> dict:
                 continue
             if not isinstance(record, dict):
                 continue
+            if record.get("aggregate_of"):
+                continue  # the pseudo-producer of `experiment aggregate`, not a script
             if record.get("exit_code", 1) == 0:
                 pid = record.get("producer_id")
                 if pid:

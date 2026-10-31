@@ -305,7 +305,11 @@ def _lock_is_stale(root: Path, producer_id: str, info: dict, reg) -> bool:
 def start_run(root: Path, producer_id: str, *, reg, manifest, cfg: ComputeConfig, target_name: str | None = None,
               overrides: Mapping[str, Any] | None = None, seed: int | None = None, timeout: float | None = None,
               wait_lock: bool = True, progress: Callable[[str], None] = lambda m: None,
-              sleep: Callable[[float], None] = time.sleep) -> Started:
+              sleep: Callable[[float], None] = time.sleep, experiment_id: str | None = None,
+              tests: list[dict] | None = None, parallel: bool = False) -> Started:
+    """Starts a run. `experiment_id` and `tests` (when not None) replace the record's fields of those names.
+    `parallel` skips the producer's lock; the caller guarantees that runs do not share a working directory
+    (see `docs/experiments.md`)."""
     root = Path(root)
     producer = manifest.producer(producer_id)
     if producer is None:
@@ -338,7 +342,8 @@ def start_run(root: Path, producer_id: str, *, reg, manifest, cfg: ComputeConfig
     command = make_command()
     _preflight(backend, producer, command, local_view=root if ship else None)
 
-    _acquire_lock(root, producer.id, reg, wait=wait_lock, progress=progress, sleep=sleep)
+    if not parallel:
+        _acquire_lock(root, producer.id, reg, wait=wait_lock, progress=progress, sleep=sleep)
     run_id: str | None = None
     submitted = False
     try:
@@ -365,7 +370,8 @@ def start_run(root: Path, producer_id: str, *, reg, manifest, cfg: ComputeConfig
             warnings.append("the working tree has changes that no commit holds; the run records a patch hash")
 
         run_id = runformat.reserve_run_id(runstore.runs_dir(root), producer.id, _now())
-        runstore.set_lock_run(root, producer.id, run_id)
+        if not parallel:
+            runstore.set_lock_run(root, producer.id, run_id)
         remote_host = target.host.kind != "local"
         run_dir = (posixpath.join(workdir, root.name, run_id) if target.workdir and remote_host
                    else posixpath.join(os.path.expanduser(target.workdir), root.name, run_id) if target.workdir
@@ -414,7 +420,8 @@ def start_run(root: Path, producer_id: str, *, reg, manifest, cfg: ComputeConfig
         record.script = script
         record.inputs = list(producer.inputs)
         record.artifacts = _fp_artifacts(producer)
-        record.tests = [t.to_dict() for t in producer.tests]
+        record.tests = [dict(t) for t in tests] if tests is not None else [t.to_dict() for t in producer.tests]
+        record.experiment_id = experiment_id
         record.params = params or None
         record.seed = seed
         record.target = target_record(target)
@@ -481,23 +488,24 @@ def start_run(root: Path, producer_id: str, *, reg, manifest, cfg: ComputeConfig
         return Started(record, warnings)
     except HostError as e:
         if not submitted:
-            _abort_start(root, producer.id, run_id, str(e))
+            _abort_start(root, producer.id, run_id, str(e), parallel)
         raise host_error(e) from e
     except BaseException as e:
         if not submitted:
-            _abort_start(root, producer.id, run_id, str(e) if isinstance(e, ExpError) else f"{type(e).__name__}: {e}")
+            _abort_start(root, producer.id, run_id, str(e) if isinstance(e, ExpError) else f"{type(e).__name__}: {e}", parallel)
         raise
 
 
-def _abort_start(root: Path, producer_id: str, run_id: str | None, reason: str) -> None:
+def _abort_start(root: Path, producer_id: str, run_id: str | None, reason: str, parallel: bool = False) -> None:
     """A run that never started: its record (if one was written) becomes `failed` with the reason in its `.err`, and the lock is released."""
     try:
         if run_id is not None:
             _fail_unstarted(root, run_id, reason)
     finally:
-        runstore.release_lock(root, producer_id, run_id)
-        if run_id is None:
-            runstore.release_lock(root, producer_id)
+        if not parallel:
+            runstore.release_lock(root, producer_id, run_id)
+            if run_id is None:
+                runstore.release_lock(root, producer_id)
 
 
 def _fail_unstarted(root: Path, run_id: str, reason: str) -> None:

@@ -28,6 +28,7 @@ PAGES = [
     ("configuration", "docs/configuration.md", "Compute configuration"),
     ("running", "docs/running.md", "Running a producer"),
     ("remote", "docs/remote.md", "Remote hosts"),
+    ("experiments", "docs/experiments.md", "Experiments"),
     ("cli", "docs/cli.md", "Commands"),
     ("mcp", "docs/mcp.md", "MCP server"),
     ("run-format", "docs/run-format.md", "Run format"),

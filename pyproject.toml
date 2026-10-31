@@ -66,6 +66,7 @@ markers = [
   "docker: runs a producer in Docker; skipped without a docker daemon",
   "podman: runs a producer in Podman; skipped without a working podman",
   "conda: runs a producer in a conda environment; skipped without conda, mamba, or micromamba",
+  "kb: records an experiment export in a scratch acadus-kb; skipped without acadus-kb",
   "ssh: needs an sshd to talk to (ACADUS_EXP_SSH_ALIAS), started by the CI job or by hand; skipped otherwise",
   "live: runs against a real host named by ACADUS_EXP_LIVE_HOST; skipped otherwise, never in CI",
 ]
