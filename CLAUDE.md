@@ -1,0 +1,46 @@
+# CLAUDE.md
+
+Guidance for agents working in this repository.
+
+acadus-exp is the experiment runner of Acadus: it runs a project's producers locally or on remote machines and records every run as provenance that the Acadus plugin (`../acadus-plugin`, Kotlin) and acadus-kb (`../acadus-kb`, Python, the style reference) read. The plan is `../acadus-plugin/docs/implementation-experimentation-plan.md`. Only the scaffold, the artifact helper, `doctor`, and `emit-manifest` exist so far. Do not document features that do not exist.
+
+## Commands
+
+```sh
+uv venv && uv pip install -e ".[dev,mcp]"   # setup
+.venv/bin/pytest -n auto                    # tests
+.venv/bin/ruff check --select F,E9 src tests
+.venv/bin/python site/build.py              # builds the docs into site/_build (needs `markdown`, in the dev extra)
+.venv/bin/acadus-exp doctor
+uv lock                                     # after changing dependencies; commit uv.lock
+```
+
+## Layout
+
+- `src/acadus_exp/cli.py`: argparse command line. Global `--project PATH`, `-q`, `--version`. Every command returns a dict that `emit` prints as the last JSON line; `ExpError` becomes `{"status": "failure", "reason": ...}`.
+- `src/acadus_exp/project.py`: project discovery (`--project`, then `ACADUS_PROJECT_ROOT`, then walk up from the working directory to `.acadus/`).
+- `src/acadus_exp/artifact.py`: the helper that runs inside users' scripts (`run_context`, `figure`, `value`). Standard library only. Reads `ACADUS_PROJECT_ROOT`, set by the plugin's `ExecutionService`.
+- `src/acadus_exp/manifest_emit.py`: merges run records into `.acadus/manifest.yaml`.
+- `src/acadus/`: the deprecated import shim. It warns on import and re-exports; keep it free of logic.
+- `docs/` and `README.md` feed `site/build.py`; add a new page to its `PAGES` list.
+- Entry point groups (placeholders in `pyproject.toml`): `acadus_exp.runners`, `acadus_exp.hosts`, `acadus_exp.schedulers`, `acadus_exp.environments`, `acadus_exp.trackers`.
+
+## Conventions
+
+- Follow acadus-kb's structure and voice. A new subcommand gets `-q` and `--project` through the `common` parent parser.
+- Run record and manifest field names are shared with the plugin and acadus-kb. Do not rename them.
+- Write a test for every change, with temporary project folders and `monkeypatch.setenv`. The `project` fixture in `tests/conftest.py` sets up a project.
+- Update `docs/` and `CHANGELOG.md` (Unreleased) with each change.
+- Commit messages are imperative, descriptive sentences. Never add `Co-Authored-By` or any AI attribution to commits or PRs.
+
+## Writing rules
+
+These apply to README, docs, comments, commit messages, and any other prose.
+
+- No em dashes or en dashes, and no ` -- ` stand-ins. Use a comma, colon, semicolon, parentheses, or restructure. Write numeric ranges as "3 to 7".
+- No "not X but Y" or "not only X but also Y" constructions. State the claim directly.
+- No "X rather than Y". Restructure, or write "X, not Y".
+- No openers such as "Notably,", "Importantly,", "Interestingly,", "Surprisingly,".
+- No promotional words, and no opinion without a source or a result behind it.
+- Sentence-case headings. Plain, factual voice, like acadus-kb's docs.
+- Avoid a trailing ", verb-ing" clause; split the sentence instead.

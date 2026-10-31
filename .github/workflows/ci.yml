@@ -1,0 +1,32 @@
+name: ci
+# Changes that touch only documentation skip the tests.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "**"
+      - "!docs/**"
+      - "!site/**"
+      - "!**.md"
+  pull_request:
+    paths:
+      - "**"
+      - "!docs/**"
+      - "!site/**"
+      - "!**.md"
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: ${{ matrix.python }}
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - run: uv pip install -e ".[dev,mcp]"   # setup-uv has created and activated .venv
+      - run: .venv/bin/ruff check --select F,E9 src tests
+      - run: .venv/bin/pytest -n auto

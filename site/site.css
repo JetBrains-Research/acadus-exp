@@ -1,0 +1,99 @@
+/* The acadus-kb documentation site, in the web UI's typography: one
+   grotesk at many widths for structure, a serif for prose, a mono for code.
+   Paper, ink, and one signal red. */
+
+:root {
+  --paper: #f2efe7; --paper-2: #e8e4d9; --ink: #121211; --ink-2: #4d4b46; --ink-3: #85827a;
+  --hair: #cdc8bb; --signal: #f2431b; --signal-ink: #b52f0e; --on-signal: #121211;
+  --f-display: "Archivo", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --f-text: "Source Serif 4", "Iowan Old Style", Georgia, serif;
+  --f-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --rail: 248px; --pad: clamp(20px, 4vw, 64px);
+  --rule: 1.5px solid var(--ink); --hairline: 1px solid var(--hair);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #121211; --paper-2: #1b1b19; --ink: #efece4; --ink-2: #b4b0a7; --ink-3: #7c7970;
+    --hair: #2f2e2b; --signal: #ff5a32; --signal-ink: #ff7b58; color-scheme: dark;
+  }
+}
+
+* { box-sizing: border-box; }
+html { background: var(--paper); color: var(--ink); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+body { margin: 0; font: 400 15px/1.45 var(--f-display); }
+/* The grid sits on a wrapper: browser extensions inject elements into body,
+   and as grid items those would push the rail into the content column. */
+.page { min-height: 100vh; display: grid; grid-template-columns: var(--rail) minmax(0, 1fr); }
+a { color: inherit; }
+::selection { background: var(--signal); color: var(--on-signal); }
+:focus-visible { outline: 3px solid var(--signal); outline-offset: 2px; }
+
+/* Rail */
+.rail { position: sticky; top: 0; height: 100vh; overflow-y: auto; border-right: var(--rule); padding: 22px 0 18px; display: flex; flex-direction: column; }
+.brand { display: block; padding: 0 20px 22px; text-decoration: none; }
+.brand .word { font: 900 2.6rem/.8 var(--f-display); font-stretch: 62%; letter-spacing: -.02em; text-transform: uppercase; display: block; }
+.brand .word span { color: var(--signal); }
+.brand .sub { font: 500 .7rem/1.3 var(--f-mono); color: var(--ink-2); display: block; margin-top: 8px; text-transform: uppercase; letter-spacing: .06em; }
+.nav { display: grid; grid-template-columns: 30px 1fr; align-items: baseline; padding: 7px 20px 6px; border-top: var(--hairline); text-decoration: none; }
+.nav:last-of-type { border-bottom: var(--hairline); }
+.nav:hover { background: var(--paper-2); }
+.nav .n { font: 500 .68rem/1 var(--f-mono); color: var(--ink-3); }
+.nav .w { font: 800 1.32rem/1 var(--f-display); font-stretch: 68%; text-transform: uppercase; }
+.nav[aria-current="page"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.nav[aria-current="page"] .n { color: var(--paper); opacity: .6; }
+.rail-foot { margin-top: auto; padding: 18px 20px 0; font: 500 .68rem/1.7 var(--f-mono); color: var(--ink-2); }
+.rail-foot a { text-underline-offset: 2px; }
+
+/* Page */
+main { padding: 34px var(--pad) 120px; min-width: 0; }
+.doc { max-width: 900px; }
+.eyebrow { font: 500 .72rem/1.2 var(--f-mono); text-transform: uppercase; letter-spacing: .09em; color: var(--ink-2); display: flex; gap: 14px; margin-bottom: 14px; }
+.eyebrow b { color: var(--ink); }
+.doc h1 { font: 800 clamp(2.8rem, 6vw, 5.5rem)/.9 var(--f-display); font-stretch: 66%; letter-spacing: -.015em; margin: 0 0 26px; text-wrap: balance; }
+.home .doc h1 { font: 900 clamp(4.5rem, 11vw, 11rem)/.8 var(--f-display); font-stretch: 62%; text-transform: uppercase; letter-spacing: -.02em; }
+.home .doc h1::after { content: "."; color: var(--signal); }
+.doc h2 { font: 800 1.75rem/1 var(--f-display); font-stretch: 70%; text-transform: uppercase; border-top: 6px solid var(--ink); padding-top: 10px; margin: 56px 0 18px; }
+.doc h3 { font: 800 1.12rem/1.1 var(--f-display); font-stretch: 78%; text-transform: uppercase; letter-spacing: .02em; margin: 34px 0 10px; }
+.doc h2 a.anchor, .doc h3 a.anchor { text-decoration: none; color: var(--ink-3); margin-left: 8px; opacity: 0; }
+.doc h2:hover a.anchor, .doc h3:hover a.anchor { opacity: 1; }
+.doc p, .doc li { font: 400 1.12rem/1.6 var(--f-text); max-width: 68ch; }
+.doc p { margin: 0 0 .9em; }
+.doc > p:first-of-type { font-size: 1.32rem; line-height: 1.45; }
+.doc ul, .doc ol { padding-left: 1.2em; margin: 0 0 1em; }
+.doc li { margin: .2em 0; }
+.doc strong { font-weight: 650; }
+.doc a { text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.doc a:hover { text-decoration-thickness: 2px; color: var(--signal-ink); }
+.doc code { font: 500 .84em/1 var(--f-mono); background: var(--paper-2); padding: 2px 4px; }
+.doc pre { background: var(--ink); color: var(--paper); padding: 16px 18px; overflow-x: auto; margin: 0 0 1.2em; }
+.doc pre code { background: none; padding: 0; font: 400 .82rem/1.6 var(--f-mono); color: inherit; }
+.doc table { width: 100%; border-collapse: collapse; margin: 6px 0 1.4em; display: block; overflow-x: auto; }
+.doc th { font: 700 .66rem/1.2 var(--f-mono); text-transform: uppercase; letter-spacing: .08em; text-align: left; padding: 8px 14px 8px 0; border-bottom: var(--rule); color: var(--ink-2); vertical-align: bottom; }
+.doc td { font: 400 .98rem/1.45 var(--f-text); padding: 10px 14px 10px 0; border-bottom: var(--hairline); vertical-align: top; }
+.doc td:first-child { font-family: var(--f-display); font-weight: 600; min-width: 9rem; }
+.doc td code { overflow-wrap: anywhere; }
+.doc h1 a.anchor { display: none; }
+.doc img { max-width: 100%; border: var(--rule); display: block; }
+.doc blockquote { margin: 0 0 1em; padding-left: 16px; border-left: 3px solid var(--signal); color: var(--ink-2); }
+
+/* Home: the screens */
+.screens { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 28px; margin: 30px 0 10px; max-width: 1240px; }
+.screens figure { margin: 0; }
+.screens figure.wide { grid-column: 1 / -1; }
+.screens img { width: 100%; border: var(--rule); display: block; }
+.screens figcaption { font: 500 .72rem/1.4 var(--f-mono); text-transform: uppercase; letter-spacing: .07em; color: var(--ink-2); margin-top: 8px; }
+.screens figcaption b { color: var(--ink); margin-right: 8px; }
+.home .doc { max-width: 1240px; }
+.home .doc > :not(.screens):not(h1) { max-width: 900px; }
+
+.pager { display: flex; justify-content: space-between; gap: 20px; border-top: var(--rule); margin-top: 70px; padding-top: 14px; max-width: 900px; }
+.pager a { text-decoration: none; font: 800 1.2rem/1.1 var(--f-display); font-stretch: 72%; text-transform: uppercase; }
+.pager a span { display: block; font: 500 .66rem/1 var(--f-mono); color: var(--ink-3); letter-spacing: .08em; margin-bottom: 6px; }
+.pager a:hover { color: var(--signal-ink); }
+
+@media (max-width: 860px) {
+  .page { grid-template-columns: 1fr; }
+  .rail { position: static; height: auto; border-right: 0; border-bottom: var(--rule); }
+  .screens { grid-template-columns: 1fr; }
+}

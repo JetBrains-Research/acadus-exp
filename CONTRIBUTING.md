@@ -1,0 +1,60 @@
+# Contributing
+
+## Setup
+
+```sh
+git clone git@github.com:JetBrains-Research/acadus-exp.git
+cd acadus-exp
+uv venv && uv pip install -e ".[dev,mcp]"
+.venv/bin/pytest -n auto
+.venv/bin/ruff check --select F,E9 src tests
+```
+
+Write a test for any change. Tests use a temporary project folder and the
+`ACADUS_PROJECT_ROOT` variable; the `project` fixture in `tests/conftest.py`
+sets both up and replaces the slow `pip freeze` in the environment signature.
+
+## Running the tests
+
+| Command | When |
+|---|---|
+| `pytest -n auto` | A full run before you push. It spreads the tests over one worker per core |
+| `pytest tests/test_artifact.py` | One file while you work |
+
+Every test works in its own `tmp_path`. Keep new tests free of fixed ports,
+fixed file names outside `tmp_path`, and timing windows measured in
+wall-clock seconds. CI runs the tests on Python 3.12 and 3.13 and skips
+changes that touch only documentation.
+
+## Layout
+
+| Path | What it holds |
+|---|---|
+| `src/acadus_exp/` | The package: the command line, project discovery, the artifact helper, the manifest merge |
+| `src/acadus/` | The deprecated `acadus` import shim for acadus-provenance users |
+| `tests/` | The tests |
+| `docs/` | The documentation; `site/` renders it as the documentation site |
+| `site/` | `build.py`, `site.css`, and the fonts of the documentation site |
+| `.github/workflows/` | `ci.yml` (tests) and `docs.yml` (publishes the site to `gh-pages`) |
+
+## Conventions
+
+- Every command prints one JSON line last, with a `status`, and exits 0 only for
+  `success`, `ok`, `no-op`, or `nothing-to-do`. Failures are `ExpError` and print
+  `{"status": "failure", "reason": ...}`.
+- A new subcommand adds `-q` and `--project` through the shared parent parser
+  in `cli.py`.
+- Run records and manifests keep their field names. The Acadus plugin and
+  acadus-kb read them.
+- `acadus_exp.artifact` runs inside users' scripts, so it stays free of
+  dependencies beyond the standard library and imports nothing heavy.
+- A new feature updates `docs/` in the same change, and the docs describe only
+  what exists. Planned work belongs in `docs/architecture.md`, marked as planned.
+- Prose in docs, comments, and commit messages avoids em dashes, en dashes, and
+  "not X but Y" constructions.
+
+## Releases
+
+Bump `version` in `pyproject.toml` and `src/acadus_exp/__init__.py`, add a
+section to `CHANGELOG.md`, and tag the commit `v<version>`. The `acadus` shim
+stays for one release after the first one that ships `acadus_exp.artifact`.
