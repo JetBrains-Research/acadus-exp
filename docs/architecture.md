@@ -14,8 +14,8 @@ nest: the scheduler starts the environment, which runs the producer.
 |---|---|---|---|
 | Runner | `python`, `command` | `acadus_exp.runners` | built |
 | Host | `local`, `ssh` | `acadus_exp.hosts` | built |
-| Scheduler | `direct`, `slurm` | `acadus_exp.schedulers` | `direct` built; `slurm` planned |
-| Environment | `bare`, `venv`, `uv`, `conda`, `modules`, `docker`, `podman`, `apptainer` | `acadus_exp.environments` | `bare`, `venv`, `uv`, `conda`, `docker`, `podman` built; the rest planned |
+| Scheduler | `direct`, `slurm` | `acadus_exp.schedulers` | both built |
+| Environment | `bare`, `venv`, `uv`, `conda`, `modules`, `docker`, `podman`, `apptainer` | `acadus_exp.environments` | all built |
 | Tracker | MLflow, W&B (optional) | `acadus_exp.trackers` | protocol built, implementations planned |
 
 - A **runner** turns a producer into a command.
@@ -66,16 +66,16 @@ Acadus plugin and acadus-kb read.
   starts the host helper detached through the `direct` scheduler, and the record
   is finalized from the helper's `status.json`. On an ssh host the code is shipped first (`code: sync`, `clone`, or
 `shared`), the artifacts come back after the job, and their hashes are checked against the helper's
-([Remote hosts](remote.md)). Slurm is **planned**.
+([Remote hosts](remote.md)). The `slurm` scheduler writes an `sbatch` script that runs the same helper, maps `squeue` and `sacct` states onto the run states, records the final Slurm state, and starts an experiment's runs as one job array. The `apptainer` and `modules` environments run on a cluster login node's tools.
 
 ## Interfaces
 
 | Part | Status |
 |---|---|
-| Command line: `doctor`, `emit-manifest`, `export`, `manifest check`, `manifest migrate`, `targets list`, `targets show`, `targets check`, `run`, `status`, `logs`, `cancel`, `runs`, `serve mcp`, `agent install` | built |
+| Command line: `doctor`, `emit-manifest`, `export`, `manifest check`, `manifest migrate`, `targets list`, `targets show`, `targets check`, `run`, `status`, `logs`, `cancel`, `runs` (with `--active`), `serve mcp`, `agent install` | built |
 | Artifact helper `acadus_exp.artifact`, and the `acadus` import shim | built |
 | Host helper `acadus_exp/helper/acadus_helper.py` (Python 3.8 or later, standard library only) | built |
-| Experiments: sweeps over parameters and seeds on one target, concurrency and budget, aggregation, export to acadus-kb ([Experiments](experiments.md)) | built; job arrays on Slurm planned |
+| Experiments: sweeps over parameters and seeds on one target, concurrency and budget, aggregation, export to acadus-kb ([Experiments](experiments.md)) | built, with job arrays on Slurm |
 | MCP server `acadus-exp serve mcp` and `agent install` | built |
 
 ## Layout of the code

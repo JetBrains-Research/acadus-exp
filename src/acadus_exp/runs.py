@@ -313,15 +313,86 @@ def _lock_is_stale(root: Path, producer_id: str, info: dict, reg) -> bool:
     return rec.state not in ACTIVE
 
 
+@dataclass
+class PreparedJob:
+    """A run that is ready except for its submission: its record is `queued` and its job file has no handle yet."""
+
+    run_id: str
+    record: runformat.RunRecord
+    job: dict
+    spec: JobSpec
+    backend: Backend
+
+
+class ArrayBatch:
+    """Collects the runs that `start_run(..., batch=)` prepares, for one `submit_batch` call (one job array)."""
+
+    def __init__(self) -> None:
+        self.jobs: list[PreparedJob] = []
+
+
+def submit_batch(root: Path, batch: ArrayBatch, *, concurrency: int | None = None) -> list[JobHandle]:
+    """Submits the prepared runs as one job array and records each run's handle. Raises `ExpError` (`submit-failed`, `not-available`
+    for a scheduler without arrays) after failing every run of the batch."""
+    root = Path(root)
+    if not batch.jobs:
+        return []
+    scheduler = batch.jobs[0].backend.scheduler
+    try:
+        submit = getattr(scheduler, "submit_array", None)
+        if submit is None:
+            raise ExpError(f"the {batch.jobs[0].backend.target.scheduler.kind} scheduler cannot submit job arrays", code="not-available")
+        handles = submit([j.spec for j in batch.jobs], concurrency=concurrency)
+    except (JobError, AcadusExpPluginError, ExpError) as e:
+        reason = str(e) if isinstance(e, ExpError) else f"the job array did not start: {e}"
+        for j in batch.jobs:
+            _fail_unstarted(root, j.run_id, reason)
+        if isinstance(e, ExpError):
+            raise
+        raise ExpError(reason, code="submit-failed") from e
+    now_ms = int(_now().timestamp() * 1000)
+    for j, handle in zip(batch.jobs, handles, strict=True):
+        j.job["handle"] = handle.to_dict()
+        j.job["started_ms"] = now_ms
+        runstore.save_job(root, j.run_id, j.job)
+        j.record.job_id = handle.job_id
+        runstore.save_run(root, j.record)
+    batch.jobs = []
+    return list(handles)
+
+
+def cancel_arrays(root: Path, run_ids: list[str], reg) -> None:
+    """Cancels, with one request each, the job arrays that these runs belong to (the runs of other kinds are left to `cancel_run`)."""
+    root = Path(root)
+    groups: dict[str, list[JobHandle]] = {}
+    backends: dict[str, Backend] = {}
+    for run_id in run_ids:
+        job = runstore.load_job(root, run_id)
+        if job is None or not job.get("handle"):
+            continue
+        handle = JobHandle.from_dict(job["handle"])
+        array = handle.data.get("array_job")
+        if array:
+            groups.setdefault(array, []).append(handle)
+            backends.setdefault(array, _backend_for(job, reg, root))
+            job["cancel_requested_at"] = job.get("cancel_requested_at") or runformat.iso()
+            runstore.save_job(root, run_id, job)
+    for array, handles in groups.items():
+        backends[array].scheduler.cancel_array(handles)
+
+
 def start_run(root: Path, producer_id: str, *, reg, manifest, cfg: ComputeConfig, target_name: str | None = None,
               overrides: Mapping[str, Any] | None = None, seed: int | None = None, timeout: float | None = None,
               wait_lock: bool = True, progress: Callable[[str], None] = lambda m: None,
               sleep: Callable[[float], None] = time.sleep, experiment_id: str | None = None,
-              tests: list[dict] | None = None, parallel: bool = False) -> Started:
+              tests: list[dict] | None = None, parallel: bool = False, batch: ArrayBatch | None = None) -> Started:
     """Starts a run. `experiment_id` and `tests` (when not None) replace the record's fields of those names.
     `parallel` skips the producer's lock; the caller guarantees that runs do not share a working directory
-    (see `docs/experiments.md`)."""
+    (see `docs/experiments.md`). With `batch`, the run is prepared (code shipped, record `queued`, job file written) and
+    not submitted: `submit_batch` submits everything the batch collected as one job array. A batch run skips the lock."""
     root = Path(root)
+    if batch is not None:
+        parallel = True
     producer = manifest.producer(producer_id)
     if producer is None:
         known = ", ".join(p.id for p in manifest.producers) or "none"
@@ -474,6 +545,10 @@ def start_run(root: Path, producer_id: str, *, reg, manifest, cfg: ComputeConfig
         runstore.save_job(root, run_id, job)
         spec = JobSpec(job_command, run_dir, run_id, (*target.setup, *wrapped.prelude), backend.code_dir,
                        tuple((a.id, a.path) for a in producer.artifacts), timeout)
+        if batch is not None:
+            batch.jobs.append(PreparedJob(run_id, record, job, spec, backend))
+            submitted = True  # from here the batch owns the run: `submit_batch` submits it or fails it
+            return Started(record, warnings)
         try:
             handle = backend.scheduler.submit(spec)
         except (JobError, AcadusExpPluginError) as e:

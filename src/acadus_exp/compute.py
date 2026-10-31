@@ -453,7 +453,7 @@ def _parse_scheduler(raw: Any, iss: _Issues, kinds: Mapping[str, tuple[str, ...]
         return SchedulerSpec("direct")
     if kind != "slurm":
         return SchedulerSpec(kind, rest)
-    allowed = ("partition", "account", "qos", "time", "nodes", "gpus", "cpus", "mem", "extra", "gpu_flag", "bin_dir")
+    allowed = ("partition", "account", "qos", "time", "nodes", "gpus", "cpus", "mem", "extra", "gpu_flag", "bin_dir", "ntasks", "mem_per_cpu")
     _check_keys(raw, ("kind", *allowed), "scheduler", iss)
     options: dict[str, Any] = {}
     for key in ("partition", "account", "qos"):
@@ -470,7 +470,7 @@ def _parse_scheduler(raw: Any, iss: _Issues, kinds: Mapping[str, tuple[str, ...]
             iss.err("scheduler.time", f"{t!r} is not a Slurm time (use M, M:S, H:M:S, D-H, D-H:M, or D-H:M:S)")
         else:
             options["time"] = t
-    for key in ("nodes", "cpus"):
+    for key in ("nodes", "cpus", "ntasks"):
         if key in rest:
             v = rest[key]
             if not _is_int(v) or v < 1:
@@ -493,6 +493,16 @@ def _parse_scheduler(raw: Any, iss: _Issues, kinds: Mapping[str, tuple[str, ...]
             options["mem"] = v
         else:
             iss.err("scheduler.mem", f"{v!r} must be a size such as 32G (a bare number is megabytes)")
+    if "mem_per_cpu" in rest:
+        v = rest["mem_per_cpu"]
+        if _is_int(v) and v > 0:
+            options["mem_per_cpu"] = str(v)
+        elif isinstance(v, str) and _SLURM_MEM.fullmatch(v):
+            options["mem_per_cpu"] = v
+        else:
+            iss.err("scheduler.mem_per_cpu", f"{v!r} must be a size such as 4G (a bare number is megabytes)")
+        if "mem" in rest:
+            iss.err("scheduler", "'mem' and 'mem_per_cpu' cannot both be set (Slurm takes one of them)")
     extra = _str_list(rest, "extra", "scheduler", iss)
     if extra is not None:
         for i, item in enumerate(extra):

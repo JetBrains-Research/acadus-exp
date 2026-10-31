@@ -2,10 +2,9 @@
 
 A target says where and how a producer runs. Targets live in three YAML files, merged key by
 key. This page describes what `acadus-exp targets list`, `targets show`, and `targets check` read, and
-what `run` uses of it today: hosts `local` and `ssh`, scheduler `direct`, the environments `bare`, `venv`,
-`uv`, `conda`, `docker`, and `podman`, and all three code modes (see [Running a producer](running.md) and
-[Remote hosts](remote.md)). The other kinds (`slurm`, `modules`, `apptainer`) validate but are
-refused at run time with the code `not-available`.
+what `run` uses of it: hosts `local` and `ssh`, schedulers `direct` and `slurm`, the environments `bare`, `venv`,
+`uv`, `conda`, `modules`, `docker`, `podman`, and `apptainer`, and all three code modes (see [Running a producer](running.md) and
+[Remote hosts](remote.md)).
 
 ## Layers
 
@@ -67,13 +66,15 @@ file they produce a warning, because they belong in `~/.ssh/config` or the local
 |---|---|
 | `partition`, `account`, `qos` | strings without spaces |
 | `time` | a quoted Slurm time: `M`, `M:S`, `H:M:S`, `D-H`, `D-H:M`, `D-H:M:S`. An unquoted `4:00:00` is read by YAML as a number and is rejected |
-| `nodes`, `cpus` | positive integers |
+| `nodes`, `cpus`, `ntasks` | positive integers (`cpus` is `--cpus-per-task`) |
 | `gpus` | a count, or `TYPE:COUNT` such as `a100:2` |
-| `mem` | a size such as `32G`; a bare number is megabytes |
-| `extra` | a list of extra directives, kept as written |
+| `mem`, `mem_per_cpu` | a size such as `32G`; a bare number is megabytes. Slurm takes one of the two, so both together are an error |
+| `gpu_flag` | `gres` (the default, `--gres=gpu:N`) or `gpus` (`--gpus=N`), for clusters that want the second form |
+| `bin_dir` | the folder of `sbatch`, `squeue`, `sacct`, `scancel`, and `sinfo`, when they are not on `PATH` or in the usual install folders |
+| `extra` | a list of extra directives, each one line, as written (a leading `#SBATCH` is added when missing) |
 
-`slurm` on a local host is allowed and produces a warning: it needs `sbatch` on this machine,
-which `targets check` will verify.
+The settings become `#SBATCH` lines; [Remote hosts](remote.md#slurm) lists them with the states, the secret handling, and job arrays.
+`slurm` on a local host is allowed and produces a warning: it needs `sbatch` on this machine, which `targets check` verifies.
 
 ## Environment
 
@@ -86,9 +87,9 @@ which `targets check` will verify.
 | `venv` | `path` (required), `requirements` (project-relative) |
 | `uv` | `python`, `project` (project-relative folder with `pyproject.toml` and `uv.lock`), `frozen`, `exe` (the `uv` program; on an ssh host `uv` on `PATH`, then `~/.local/bin/uv` and `~/.cargo/bin/uv` are tried without it) |
 | `conda` | exactly one of `name` and `prefix`; `tool`: `conda`, `mamba`, or `micromamba`; `exe` |
-| `modules` | `load` (required list), `purge`, `inner` |
+| `modules` | `load` (required list), `purge`, `inner`, `init` (the shell file that defines `module`, when detection fails) |
 | `docker`, `podman` | `image` (required), `mounts`, `gpus`, `extra_args`, `pull`, `user` |
-| `apptainer` | `image` (required), `mounts`, `nv` or `gpus`, `cache`, `extra_args` |
+| `apptainer` | `image` (required: `docker://...` or a `.sif` path), `mounts`, `nv` or `gpus`, `cache`, `extra_args`, `exe` (the program, for `apptainer` or `singularity` outside `PATH`) |
 
 `mounts` entries are `SOURCE:/TARGET` or `SOURCE:/TARGET:ro|rw`. `gpus` is `all`, a count, a
 device list, or `false`; for apptainer, a truthy `gpus` means `nv: true`, and the two must
@@ -96,8 +97,9 @@ agree when both are given.
 
 ### Built environments and their identity
 
-`bare`, `venv`, `uv`, `conda`, `docker`, and `podman` are built. The first four report an identity of the form
-`lock=<hash>;python=<version>` (the `lock=` part only when known); a container reports `image=<digest>`. The identity
+All eight kinds are built. `bare`, `venv`, `uv`, and `conda` report an identity of the form
+`lock=<hash>;python=<version>` (the `lock=` part only when known); a container (`docker`, `podman`, `apptainer`) reports `image=<digest>`;
+`modules` reports `lock=...;modules=<list>;python=...`. The identity
 enters the run record and the inputs hash ([Run format](run-format.md#environment-identity)).
 
 - `bare` runs the configured `interpreter`, or `python3`, with nothing around it. Identity: the interpreter's version.
@@ -139,7 +141,21 @@ The project folder is the only host path a container sees, so a producer must us
 
 **Cleanup.** When a run is finalized, `docker rm -f <name>` (or `podman rm -f`) removes a container that a killed `run` process left behind, which happens when the grace period of a cancel or a timeout runs out.
 
-`data` mappings of a target are not mounted yet; the environment has a `data_mounts` attribute for them.
+`data` mappings of a target are mounted read-only at their own paths in the container (the code directory holds links to them).
+
+### Apptainer
+
+Settings: `image`, `mounts`, `nv` or `gpus`, `cache`, `extra_args`, `exe`. The line is `apptainer exec --cleanenv [--nv] --pwd /work --bind ...`, with the
+code directory at `/work` and the run directory at `/acadus/run` as for docker. Variables pass by name through `APPTAINERENV_<NAME>` set in
+the shell that starts the command, so no value is in a command line. `docker://` images are resolved to a digest and pulled once into a cached
+SIF under `cache`; a `.sif` file is identified by its sha256. A truthy `gpus` means `nv: true`. See [Remote hosts](remote.md#apptainer) for the
+cache layout, identity, and the checks.
+
+### Modules
+
+`modules` loads `load` (after `module purge` with `purge: true`) and runs `inner` (default `bare`; `venv`, `uv`, and `conda` also work). The shell
+that starts the command sources the file that defines `module` first, so it works in an `sbatch` script and a non-login ssh command, for Lmod and
+for Environment Modules. Identity includes the modules that `module list` reports after loading. See [Remote hosts](remote.md#modules).
 
 ### Why `modules` is an environment and `setup` also exists
 
@@ -189,16 +205,16 @@ environment kinds, a missing `image`, `path`, `load`, or alias, malformed mounts
 sizes, and ports, a relative `workdir` or cache or conda prefix on an ssh host, a missing
 `workdir` on an ssh host, `code: shared` on an ssh host without `shared_path` or
 `shared_acknowledged`, `shared_path` without `code: shared`, `data` keys that are not
-project-relative, a malformed `sync` or `helper_python`, `env_vars` given values, `modules` nested in `modules`, and a container kind
-inside `modules`.
+project-relative, a malformed `sync` or `helper_python`, `env_vars` given values, `modules` nested in `modules`, a container kind
+inside `modules`, `mem` together with `mem_per_cpu`, and a line break in a Slurm `extra` entry.
 
 Warnings: `slurm` on a local host, `docker` or `podman` under `slurm`, `modules` on a local
 host, `user` or `port` in the shared project file, a variable that is not set locally.
 
 `acadus-exp targets check` runs these static checks and the checks against this machine
 (interpreter, `uv`, virtual environment, writable `workdir`). For an ssh host it connects and runs the
-checks on the host (connection, helper Python, `rsync`, `git`, `workdir`, data paths, the environment); see
-[Remote hosts](remote.md#targets-check). Checks that need `sbatch` belong to the Slurm release.
+checks on the host (connection, helper Python, `rsync`, `git`, `workdir`, data paths, the scheduler, the environment); see
+[Remote hosts](remote.md#targets-check). A `slurm` target checks the Slurm commands, the partition, the account, the time limit, and the GPUs.
 
 Kinds that a plugin adds through the [registry](architecture.md) are accepted and their
 settings are kept as given, without field checks.

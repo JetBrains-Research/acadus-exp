@@ -59,7 +59,9 @@ acadus-exp is under development. What exists today:
 
 - `acadus-exp experiment run | status | cancel | list | compare | aggregate | export`: sweeps of one producer over a parameter grid or list and seeds, declared in `.acadus/experiments/<id>.yaml`, with concurrency and budget limits, resume at the same commit, a comparison per configuration (mean, standard deviation, min, max, count), an aggregate file with its own run record, and an export bundle with the exact `acadus-kb ideation result add` command. The MCP server has the matching `experiment_*` tools. See [Experiments](docs/experiments.md).
 
-Slurm (and job arrays for experiments), the other environments (`apptainer`, `modules`), and the trackers are planned and are not built. [Architecture](docs/architecture.md)
+- The `slurm` scheduler: an `sbatch` script from the target's settings that runs the host helper, `squeue` and `sacct` states mapped onto the run states (with the Slurm reason for a queued job and the final Slurm state, `TIMEOUT` or `OUT_OF_MEMORY` for example, in the record), `scancel`, job arrays for experiments, and the `apptainer` and `modules` environments. A job outlives the connection: `status` from a new process finalizes it, and `runs --active` lists what is in flight. See [Remote hosts](docs/remote.md#slurm).
+
+The trackers are planned and are not built. [Architecture](docs/architecture.md)
 separates what is planned from what exists.
 
 ## Install

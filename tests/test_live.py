@@ -223,3 +223,13 @@ def test_slurm_targets_check(exp, slurm_remote, capsys):
     code, out = sc.cli_json(capsys, "targets", "check", "rt")
     checks = {c["check"]: c for c in out["checks"]}
     assert code == 0 and all(checks[n]["status"] == "ok" for n in ("sbatch", "squeue", "sacct", "scancel", "partition", "time", "account")), out["checks"]
+
+
+@live
+def test_slurm_a_2x2_sweep_is_one_job_array(exp, slurm_remote, capsys, monkeypatch):
+    ss.array_sweep(exp, slurm_remote, capsys, monkeypatch, scheduler={"partition": "cpu", "time": "00:05:00", "mem": "1G"})
+
+
+@live
+def test_slurm_cancelling_an_experiment_cancels_the_array(exp, slurm_remote, capsys):
+    ss.array_cancel(exp, slurm_remote, capsys, scheduler={"partition": "cpu", "time": "00:10:00", "mem": "1G"})

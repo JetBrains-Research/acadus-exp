@@ -346,15 +346,25 @@ the same names, so the bundle's files carry the name `acadus-run/1` by default a
 keys, which acadus-kb ignores. `--run-format acadus-run/2` writes the version 2 name, for when
 acadus-kb reads it. `acadus-exp export RUN` keeps writing `acadus-run/2`.
 
-## Where job arrays attach
+## Job arrays on Slurm
 
-The driver starts runs through one function, `sweep.submit_one(root, plan, item, reg=, manifest=,
-cfg=)`, which `sweep.execute(..., submit=...)` calls once for each run it starts. A scheduler that
-submits many runs at once supplies another function with the same signature that returns the
-`runs.Started` of the run it started for `item` (a `queued` or `running` record with `experiment_id`
-and `tests` set). `plan.runs` and the state's items are the expanded run specifications:
-configuration, parameters, and seed in plan order. Everything after submission (following, finalizing,
-values, budget, cancel, compare, aggregate, export) works on run ids and needs no change.
+On a target with `scheduler: {kind: slurm}` the driver does not start the runs one by one. When the plan has more than one run, it prepares
+every pending run (the code is shipped to each run's own directory, the record is written in `queued`, with `experiment_id` and `tests`) and
+submits them all with one `sbatch --array=0-N-1%CONCURRENCY`. `concurrency` becomes the array's throttle (`%2` runs two tasks at a time; no
+`%` when it is as large as the array), so Slurm, not the driver, decides when each task starts. `budget.max_runs` limits how many of the
+pending runs go into the array in this invocation.
+
+- Each task is a run: its own run id, run directory, code directory, helper, `status.json`, logs, and record. The job id is `ARRAY_TASK` (`4711_2`). The task's script (`task.sh` in its run directory) exports the variables that differ between tasks (`ACADUS_RUN_ID`, `ACADUS_SEED`, the parameters, the project root) and starts the helper. Variables that are the same for all tasks, among them the target's `env_vars`, travel through sbatch's environment and are never written to a file. [Remote hosts](remote.md#job-arrays-for-experiments) has the layout of the array folder.
+- Following works as for any run: the driver polls every 2 seconds or more, with one `squeue` and one `sacct` call for the whole array, finalizes each run that ended (fetching its artifacts and reading its values right away, since all tasks write the same declared paths in the project), and records the states in the state file.
+- `experiment status` lists, for each run, `job_id`, `scheduler_state` (`PENDING`, `RUNNING`, or the final Slurm state), and, for a task that waits, `scheduler_detail` (`Priority`, `Resources`, `JobArrayTaskLimit`, ...). A task that waits is `queued` in `counts`.
+- `experiment cancel` (and the budget of hours, and Ctrl-C of a foreground driver) runs one `scancel` for the array, which removes the queued tasks at once and signals the running ones, and then finalizes every run as `cancelled`.
+- A task that ends with TIMEOUT or OUT_OF_MEMORY is a `failed` run with that `scheduler_state`, like a single job. `experiment run` again resubmits the runs that did not finish, as one new array.
+- If `sbatch` refuses the array, every run of it is `failed` with the reason and the invocation stops with `start-failures`.
+- The producer's lock is not taken for the runs of an array. With `code: shared` (allowed at concurrency 1) the tasks share the project folder, so do not start another run of the producer by hand while they run.
+
+The seam is `sweep.submit_array(root, plan, items, reg=, manifest=, cfg=)`, the batch variant of `sweep.submit_one`: it calls `runs.start_run(..., batch=)`
+for each item (prepare, no submission) and `runs.submit_batch` once, which asks the scheduler's `submit_array(specs, concurrency=)` for one handle per run.
+`sweep.execute` uses it when `sweep.uses_arrays(plan)` is true (a `slurm` target and more than one run). Another scheduler with arrays would implement `submit_array` and `cancel_array(handles)` and be added to that test.
 
 ## Edge cases
 

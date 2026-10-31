@@ -2,9 +2,8 @@
 
 `acadus-exp run PRODUCER` runs a producer from the manifest on a target and writes a run
 record (version 2, see [Run format](run-format.md)) into `.acadus/runs/`. This page covers the
-pipeline for hosts `local` and `ssh` with scheduler `direct`, and the environments `bare`, `venv`, `uv`, `conda`, `docker`, and `podman`.
-[Remote hosts](remote.md) covers what an ssh host adds: code shipping, data mappings, locks, and fetching results.
-Targets with other schedulers or environments (`slurm`, `modules`, `apptainer`) are refused with the code `not-available`.
+pipeline for hosts `local` and `ssh` with the schedulers `direct` and `slurm`, and the environments `bare`, `venv`, `uv`, `conda`, `modules`, `docker`, `podman`, and `apptainer`.
+[Remote hosts](remote.md) covers what an ssh host adds (code shipping, data mappings, locks, and fetching results) and has the sections on Slurm, Apptainer, modules, and reconnecting.
 
 ```sh
 acadus-exp run train --param lr=0.01 --seed 7        # waits, prints the result as JSON
@@ -13,6 +12,7 @@ acadus-exp status                                    # runs in progress, finaliz
 acadus-exp logs RUN --follow
 acadus-exp cancel RUN
 acadus-exp runs --producer train --limit 5
+acadus-exp runs --active                             # runs that are queued or running
 ```
 
 ## Choosing the target
@@ -98,6 +98,11 @@ which is also the lifecycle of the record, with the transitions in [Run format](
 | `cancelled` | `cancel`, or Ctrl-C of `run --wait` |
 | `lost` | the helper process is gone and `status.json` has no final state (the helper was killed with SIGKILL, or the machine restarted) |
 
+With the `slurm` scheduler `queued` means that Slurm holds the job (the record stays `queued` until Slurm starts it, however long that takes),
+`failed` includes the Slurm states TIMEOUT, OUT_OF_MEMORY, NODE_FAIL, and the like, and `lost` means that neither `squeue` nor `sacct` knows the
+job and `status.json` has no final state. The table is in [Remote hosts](remote.md#states). The record's optional `scheduler_state` holds the
+final Slurm state, and `status` of a run in progress shows `scheduler_state` and, for a queued job, `scheduler_detail` (Slurm's reason).
+
 A `lost` run keeps its job file. If a final `status.json` turns up later, the next `status` moves the
 record on to `finished`, `failed`, or `cancelled`. A command whose helper was killed may still be running: its process id is
 `pid` in `status.json`, and acadus-exp does not signal it, since the process id could belong to something else by then.
@@ -122,7 +127,7 @@ ends. A run in progress is read from its run directory, an ended one from `.acad
 
 ## Cancelling
 
-`cancel RUN` sends SIGTERM to the helper, which sends SIGTERM to the command's process group, waits
+With `slurm`, `cancel` runs `scancel` (see [Remote hosts](remote.md#cancel)), and a queued job is cancelled at once. With `direct`, `cancel RUN` sends SIGTERM to the helper, which sends SIGTERM to the command's process group, waits
 the grace period (10 s; the variable `ACADUS_EXP_GRACE` sets it in seconds for the runs a command starts), sends SIGKILL, and records `cancelled`. If the helper itself does not answer within the grace
 period plus 5 s, acadus-exp kills the helper and the command's group, and the run is recorded as
 `cancelled`. For a container run the container is stopped through the same signal: `docker run` forwards SIGTERM to the container's init process, which stops the command, and the finalizer removes the container by name (`acadus-<run id>`) if the grace period ran out. `cancel` returns after the run has ended. Cancelling a run that has ended does nothing and

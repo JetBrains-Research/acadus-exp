@@ -68,7 +68,8 @@ writer that omits nulls must still emit it.
 | `state_history` | list of `{state, at}` | yes | Every state the run entered, oldest first, each with an ISO-8601 UTC instant. A version 2 writer always writes at least the first state | derived |
 | `fingerprint_version` | integer | no | `1` or `2`: which rules produced `inputs_hash` | `2` in a version 2 record, `1` in a version 1 record |
 | `target` | object | no | The resolved target: `name`, and `host`, `scheduler`, `environment`, each an object with a `kind` and the kind's settings (for example `{"kind": "ssh", "alias": "delftblue"}`). It holds no secrets: no keys, tokens, or passwords, and environment variable values are left out | none |
-| `job_id` | string | no | The scheduler's id (a Slurm job id, or the process id on a `direct` scheduler) | none |
+| `job_id` | string | no | The scheduler's id (a Slurm job id, `ARRAY_TASK` for a task of a job array, or the process id on a `direct` scheduler) | none |
+| `scheduler_state` | string | no | The scheduler's own final state word for the job, set when the run ends: a Slurm state (`COMPLETED`, `FAILED`, `TIMEOUT`, `OUT_OF_MEMORY`, `CANCELLED`, `NODE_FAIL`, ...). Absent for `direct` runs and when the scheduler could not say | none |
 | `command` | list of string | no | The argument vector that was run, after the environment wrapped it | none |
 | `cwd` | string | no | The working directory on the host | none |
 | `host_name` | string | no | The host's own name, as `hostname` reports it | none |

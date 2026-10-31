@@ -20,7 +20,9 @@ squeue forget ended jobs (sacct still knows them), `nosacct` turns accounting of
 `FAKE_SLURM_FAIL_SBATCH` makes sbatch refuse.
 """
 import fcntl
+import glob
 import json
+import re
 import os
 import signal
 import subprocess
@@ -89,11 +91,40 @@ def sbatch(args):
         return 1
     script = args[-1]
     job = next_id()
+    span = re.search(r"^#SBATCH --array=(\d+)-(\d+)(?:%(\d+))?", open(script).read(), re.M)
+    if span:
+        first, last, conc = int(span.group(1)), int(span.group(2)), int(span.group(3) or 10**6)
+        for i in range(first, last + 1):
+            save("%s_%d" % (job, i), {"id": "%s_%d" % (job, i), "state": "PENDING", "reason": "Resources", "exit": "0:0", "script": script, "cancel": False,
+                                      "scenario": os.environ.get("FAKE_SLURM_SCENARIO", "ok"), "pid": None, "args": args, "task": i, "array": job})
+        subprocess.Popen([sys.executable, os.path.abspath(__file__), "_array", job, str(first), str(last), str(conc)], env=dict(os.environ),
+                         start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        print(job)
+        return 0
     save(job, {"id": job, "state": "PENDING", "reason": "Resources", "exit": "0:0", "script": script, "cancel": False,
                "scenario": os.environ.get("FAKE_SLURM_SCENARIO", "ok"), "pid": None, "args": args})
     subprocess.Popen([sys.executable, os.path.abspath(__file__), "_run", job], env=dict(os.environ), start_new_session=True,
                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     print(job + (";fake" if "--parsable" in args and flag("with-cluster") else ""))
+    return 0
+
+
+def array_runner(job, first, last, conc):
+    """Starts the tasks of an array, at most `conc` alive at once."""
+    alive = []
+    for i in range(first, last + 1):
+        while True:
+            alive = [p for p in alive if p.poll() is None]
+            if len(alive) < conc:
+                break
+            time.sleep(0.05)
+        data = load("%s_%d" % (job, i))
+        if data is None or data["state"] == "CANCELLED":
+            continue
+        alive.append(subprocess.Popen([sys.executable, os.path.abspath(__file__), "_run", "%s_%d" % (job, i)], env=dict(os.environ),
+                                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+    for p in alive:
+        p.wait()
     return 0
 
 
@@ -107,6 +138,8 @@ def run(job):
     if data is None or data["state"] == "CANCELLED":
         return 0
     env = dict(os.environ, SLURM_JOB_ID=job)
+    if "task" in data:
+        env.update(SLURM_ARRAY_TASK_ID=str(data["task"]), SLURM_ARRAY_JOB_ID=data["array"])
     workdir = os.path.dirname(data["script"])
     proc = subprocess.Popen(["bash", data["script"]], env=env, cwd=workdir, stdin=subprocess.DEVNULL,
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -152,8 +185,24 @@ def run(job):
     return 0
 
 
+def expand(job):
+    """Job ids behind a `--jobs` value: the tasks of an array id, else the id itself when it exists."""
+    if job and "_" not in job:
+        tasks = sorted(glob.glob(os.path.join(D, "%s_*.json" % job)), key=lambda p: int(os.path.basename(p)[:-5].split("_")[1]))
+        if tasks:
+            return [os.path.basename(p)[:-5] for p in tasks]
+    return [job] if job and load(job) is not None else []
+
+
 def squeue(args):
     job = opt(args, "--jobs", "-j")
+    fmt = opt(args, "-o") or ""
+    if fmt.startswith("%i"):
+        for jid in expand(job):
+            data = load(jid)
+            if data["state"] in ("PENDING", "RUNNING") or not flag("forget"):
+                print("%s|%s|%s" % (jid, data["state"], "Resources" if data["state"] == "PENDING" else data["reason"]))
+        return 0
     data = load(job) if job else None
     if data is None:
         sys.stderr.write("slurm_load_jobs error: Invalid job id specified\n")
@@ -171,16 +220,29 @@ def sacct(args):
         sys.stderr.write("sacct: error: Slurm accounting storage is disabled\n")
         return 1
     job = opt(args, "--jobs", "-j")
-    data = load(job) if job else None
-    if data is None:
-        return 0
-    state = data["state"] + (" by 1000" if data["state"] == "CANCELLED" else "")
-    print("%s|%s|%s" % (state, data["exit"], data["reason"]))
+    with_id = (opt(args, "-o") or "").startswith("JobID")
+    for jid in expand(job):
+        data = load(jid)
+        state = data["state"] + (" by 1000" if data["state"] == "CANCELLED" else "")
+        print(("%s|" % jid if with_id else "") + "%s|%s|%s" % (state, data["exit"], data["reason"]))
     return 0
 
 
 def scancel(args):
     job = args[-1]
+    if "_" not in job and expand(job) != [job]:
+        for jid in expand(job):
+            data = load(jid)
+            if data["state"] == "PENDING":
+                update(jid, state="CANCELLED", reason="None", exit="0:0")
+            elif data["state"] == "RUNNING":
+                update(jid, cancel=True)
+                if data["pid"]:
+                    try:
+                        os.kill(data["pid"], signal.SIGTERM)
+                    except OSError:
+                        pass
+        return 0
     data = load(job)
     if data is None:
         sys.stderr.write("scancel: error: Kill job error on job id %s: Invalid job id specified\n" % job)
@@ -216,6 +278,8 @@ COMMANDS = {"sbatch": sbatch, "squeue": squeue, "sacct": sacct, "scancel": scanc
 
 if __name__ == "__main__":
     name, rest = sys.argv[1], sys.argv[2:]
+    if name == "_array":
+        sys.exit(array_runner(rest[0], int(rest[1]), int(rest[2]), int(rest[3])))
     if name == "_run":
         sys.exit(run(rest[0]))
     sys.exit(COMMANDS[name](rest))

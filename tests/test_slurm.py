@@ -32,6 +32,8 @@ def lines(text):
     ({"nodes": 2}, "#SBATCH --nodes=2"),
     ({"cpus": 8}, "#SBATCH --cpus-per-task=8"),
     ({"mem": "32G"}, "#SBATCH --mem=32G"),
+    ({"mem_per_cpu": "4G"}, "#SBATCH --mem-per-cpu=4G"),
+    ({"ntasks": 1}, "#SBATCH --ntasks=1"),
     ({"gpus": 2}, "#SBATCH --gres=gpu:2"),
     ({"gpus": "a100:2"}, "#SBATCH --gres=gpu:a100:2"),
     ({"gpus": 2, "gpu_flag": "gpus"}, "#SBATCH --gpus=2"),

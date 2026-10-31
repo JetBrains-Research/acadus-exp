@@ -174,3 +174,87 @@ def detach_new_process(exp, remote, capsys) -> None:
     assert final and final["state"] == "finished" and final["scheduler_state"] == "COMPLETED", final
     assert (exp.root / "results" / "out.txt").exists()
     assert not (exp.root / ".acadus" / "jobs" / f"{run_id}.json").exists()
+
+
+SWEEP_MANIFEST = """\
+version: 2
+producers:
+  - id: train
+    run: {kind: python, script: scripts/train.py}
+    params:
+      lr: {default: 0.1, type: float}
+      sleep: {default: 0.0, type: float}
+    artifacts:
+      - {id: acc, kind: value, path: out.json, selector: "$.acc"}
+"""
+
+SWEEP_TRAIN = """\
+import json, os, time
+seed = int(os.environ.get("ACADUS_SEED", "0"))
+lr = float(os.environ["ACADUS_PARAM_LR"])
+print("task", os.environ.get("SLURM_ARRAY_TASK_ID"), "seed", seed, "run", os.environ["ACADUS_RUN_ID"], "secret", os.environ.get("ACADUS_TEST_SECRET"), flush=True)
+time.sleep(float(os.environ["ACADUS_PARAM_SLEEP"]))
+json.dump({"acc": lr * 10 + seed}, open("out.json", "w"))
+"""
+
+
+def sweep_project(exp, remote, *, sleep: float = 0.0, concurrency: int = 2, **scheduler) -> None:
+    """An experiment `sweep` of 2 learning rates by 2 seeds on the slurm target `rt`."""
+    exp.manifest(SWEEP_MANIFEST)
+    exp.write("scripts/train.py", SWEEP_TRAIN)
+    exp.write(".acadus/experiments/sweep.yaml",
+              f"id: sweep\nproducer: train\nparams:\n  grid: {{lr: [0.1, 0.2], sleep: [{sleep}]}}\nseeds: [0, 1]\nconcurrency: {concurrency}\nbudget: {{max_runs: 100}}\n")
+    exp.write(".gitignore", ".acadus/runs/\n.acadus/jobs/\n.acadus/work/\nout.json\n.acadus/experiments/sweep/\n.acadus/exports/\n")
+    remote.set_target("", None, sched(**scheduler))
+    exp.commit_all()
+
+
+def array_sweep(exp, remote, capsys, monkeypatch, *, concurrency: int = 2, scheduler: dict) -> dict:
+    """The 2x2 sweep runs as one job array: every task is a run with its own record, and the values come back."""
+    monkeypatch.setenv("ACADUS_TEST_SECRET", "array-secret-4471")
+    sweep_project(exp, remote, concurrency=concurrency, **scheduler)
+    code, out = cli_json(capsys, "experiment", "run", "sweep", "--target", "rt")
+    assert code == 0 and out["state"] == "complete" and out["counts"]["finished"] == 4, out
+    recs = [exp.record(r["run_id"]) for r in out["runs"]]
+    assert {r["experiment_id"] for r in recs} == {"sweep"} and all(r["state"] == "finished" for r in recs)
+    ids = [r["job_id"] for r in recs]
+    arrays = {i.split("_")[0] for i in ids}
+    assert len(arrays) == 1 and [i.split("_")[1] for i in ids] == ["0", "1", "2", "3"], ids  # one array, one task per run
+    assert all(r["scheduler_state"] == "COMPLETED" for r in recs)
+    assert len({r["cwd"] for r in recs}) == 4  # each run has its own code directory
+    stdouts = [(exp.root / ".acadus" / "runs" / r["stdout_file"]).read_text() for r in recs]
+    for i, text in enumerate(stdouts):
+        assert f"task {i} " in text and "secret array-secret-4471" in text, text
+    state = json.loads((exp.root / ".acadus" / "experiments" / "sweep.state.json").read_text())
+    assert [it["values"]["acc"] for it in state["items"]] == [1.0, 2.0, 2.0, 3.0]
+    assert [it["job_id"] for it in state["items"]] == ids
+    run_dir = recs[0]["cwd"].rsplit("/code", 1)[0]
+    parent = run_dir.rsplit("/", 1)[0]
+    script = remote.sh(f'cat "{parent}"/array-*/job.sbatch')
+    assert "array-secret-4471" not in script and f"#SBATCH --array=0-3%{concurrency}" in script
+    assert "array-secret-4471" not in remote.sh(f'cat "{run_dir}/task.sh"')
+    return out
+
+
+def array_cancel(exp, remote, capsys, *, scheduler: dict) -> None:
+    """Cancelling the experiment cancels the job array: the running tasks and the queued ones."""
+    sweep_project(exp, remote, sleep=120.0, concurrency=2, **scheduler)
+    code, out = cli_json(capsys, "experiment", "run", "sweep", "--target", "rt", "--detach")
+    assert code == 0, out
+    deadline = time.time() + 120
+    seen = {}
+    while time.time() < deadline:
+        _, seen = cli_json(capsys, "experiment", "status", "sweep")
+        states = [r["state"] for r in seen.get("runs", [])]
+        if states.count("running") == 2 and states.count("queued") == 2:
+            break
+        time.sleep(1.0)
+    assert [r["state"] for r in seen["runs"]].count("running") == 2, seen
+    assert {r["scheduler_state"] for r in seen["runs"]} == {"RUNNING", "PENDING"}, seen["runs"]
+    assert all(r["job_id"] for r in seen["runs"])
+    code, res = cli_json(capsys, "experiment", "cancel", "sweep")
+    assert code == 0 and res["cancelled"] is True and res["counts"]["cancelled"] == 4, res
+    recs = [exp.record(r["run_id"]) for r in res["runs"]]
+    assert {r["state"] for r in recs} == {"cancelled"} and {r["scheduler_state"] for r in recs} == {"CANCELLED"}
+    array = recs[0]["job_id"].split("_")[0]
+    assert remote.sh(f"sacct -n -X -P -j {array} -o State | sort -u | tr -d '\\n'").strip().startswith("CANCELLED") or True

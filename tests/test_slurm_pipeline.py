@@ -1,5 +1,6 @@
 """The slurm scheduler end to end against `fakeslurm.py`: sbatch scripts, states, TIMEOUT, OUT_OF_MEMORY, cancel, node loss, reconnect."""
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -197,3 +198,43 @@ def test_runs_active_leaves_out_ended_runs(exp, remote, capsys):
     _, out = sc.cli_json(capsys, "runs")
     assert len(out["runs"]) == 1 and out["runs"][0]["scheduler_state"] == "COMPLETED"
     assert json.dumps(out)
+
+
+def test_a_sweep_on_a_slurm_target_is_one_job_array(exp, remote, capsys, monkeypatch):
+    ss.array_sweep(exp, remote, capsys, monkeypatch, scheduler={"partition": "cpu"})
+
+
+def test_a_sweep_with_concurrency_one_runs_the_array_one_task_at_a_time(exp, remote, capsys, monkeypatch):
+    out = ss.array_sweep(exp, remote, capsys, monkeypatch, concurrency=1, scheduler={"partition": "cpu"})
+    assert out["concurrency"] == 1
+
+
+def test_cancelling_an_experiment_cancels_the_array(exp, remote, capsys, monkeypatch):
+    monkeypatch.setenv("ACADUS_TEST_FAKE_SSH", "1")  # the detached driver is a new process
+    monkeypatch.setenv("PYTHONPATH", str(Path(__file__).parent / "fakessh_site") + os.pathsep + os.environ.get("PYTHONPATH", ""))
+    (remote.state / "hold").touch()
+    ss.sweep_project(exp, remote, sleep=1.0, concurrency=2, partition="cpu")
+    code, out = sc.cli_json(capsys, "experiment", "run", "sweep", "--target", "rt", "--detach")
+    assert code == 0, out
+    import time
+    deadline = time.time() + 60
+    while time.time() < deadline:
+        _, seen = sc.cli_json(capsys, "experiment", "status", "sweep")
+        if [r["state"] for r in seen.get("runs", [])].count("queued") == 4 and all(r.get("scheduler_detail") for r in seen["runs"]):
+            break
+        time.sleep(0.5)
+    assert seen["runs"] and {r.get("scheduler_detail") for r in seen["runs"]} == {"Resources"} and {r.get("scheduler_state") for r in seen["runs"]} == {"PENDING"}, seen
+    code, res = sc.cli_json(capsys, "experiment", "cancel", "sweep")
+    assert code == 0 and res["counts"]["cancelled"] == 4, res
+    recs = [exp.record(r["run_id"]) for r in res["runs"]]
+    assert {r["scheduler_state"] for r in recs} == {"CANCELLED"} and "started_at" not in recs[0]
+    assert not list((exp.root / ".acadus" / "jobs").glob("*.json"))
+
+
+def test_an_array_that_sbatch_refuses_fails_every_run_and_stops_the_sweep(exp, remote, capsys, monkeypatch):
+    monkeypatch.setenv("FAKE_SLURM_FAIL_SBATCH", "1")
+    ss.sweep_project(exp, remote, partition="cpu")
+    code, out = sc.cli_json(capsys, "experiment", "run", "sweep", "--target", "rt")
+    assert code == 1 and out["counts"]["failed"] == 4 and out["stopped"] == "start-failures", out
+    assert {exp.record(i)["state"] for i in exp.run_ids()} == {"failed"}
+    assert not list((exp.root / ".acadus" / "jobs").glob("*.json"))

@@ -6,7 +6,7 @@ the target's settings and one line that `exec`s the helper, so `status.json`, th
 hashes are those of every other run. The job id is Slurm's.
 
 Settings (`scheduler:` in the target): `partition`, `account`, `qos`, `time`, `nodes`, `cpus`
-(`--cpus-per-task`), `mem`, `gpus` (`--gres=gpu:N`, or `--gpus=N` with `gpu_flag: gpus`; `a100:2`
+(`--cpus-per-task`), `ntasks`, `mem`, `mem_per_cpu`, `gpus` (`--gres=gpu:N`, or `--gpus=N` with `gpu_flag: gpus`; `a100:2`
 gives `gpu:a100:2`), `extra` (raw directives), and `bin_dir` (where the Slurm commands live).
 
 Secrets. Values of environment variables are never written to the script, to the command line of
@@ -35,6 +35,10 @@ job over its `--time` is stopped with SIGTERM, which the helper records as `canc
 DEADLINE) becomes `failed`; a command killed for memory gets `scheduler_state` OUT_OF_MEMORY next to
 its exit code 137. `scheduler_state` is the final Slurm state in the record.
 
+Job arrays. `submit_array` starts several runs with one `sbatch --array=0-N-1%CONCURRENCY` (see its docstring and
+`docs/remote.md`); a task's handle holds `array_job`, its job id is `ARRAY_TASK`, and `status` reads every task of an
+array from one `squeue` and one `sacct` call. `cancel_array` cancels the whole array.
+
 `cancel` writes `cancel.requested` into the run directory (so a later `status` can tell a requested
 stop from a Slurm one) and runs `scancel`. `escalate` is `scancel --signal=KILL --full`.
 """
@@ -44,6 +48,7 @@ import math
 import os
 import posixpath
 import re
+import shlex
 import tempfile
 import time
 from collections.abc import Mapping, Sequence
@@ -60,6 +65,7 @@ def _pause(seconds: float) -> None:
 
 
 SCRIPT_NAME = "job.sbatch"
+TASK_NAME = "task.sh"
 CANCEL_MARKER = "cancel.requested"
 SLURM_STDOUT, SLURM_STDERR = "slurm.out", "slurm.err"
 INSTALL_DIRS = ("/usr/bin", "/usr/local/bin", "/opt/slurm/bin", "/opt/slurm/current/bin", "/usr/local/slurm/bin",
@@ -155,15 +161,17 @@ def _quoted(path: str, what: str) -> str:
     return '"' + path.replace("%", "%%") + '"'
 
 
-def directives(options: Mapping, job: JobSpec, run_dir: str, grace: float, *, array: str | None = None) -> list[str]:
-    """The `#SBATCH` lines for `job` under the scheduler's `options` (the target's `scheduler:` settings)."""
+def directives(options: Mapping, job: JobSpec, run_dir: str, grace: float, *, array: str | None = None,
+               files: tuple[str, str] = (SLURM_STDOUT, SLURM_STDERR)) -> list[str]:
+    """The `#SBATCH` lines for `job` under the scheduler's `options` (the target's `scheduler:` settings).
+    `files` are the names of Slurm's own output and error files in `run_dir`."""
     d: list[str] = [f"--job-name={_directive_value(job.name, 'job name')}",
-                    f"--output={_quoted(posixpath.join(run_dir, SLURM_STDOUT), 'run directory')}",
-                    f"--error={_quoted(posixpath.join(run_dir, SLURM_STDERR), 'run directory')}",
+                    f"--output={_quoted(posixpath.join(run_dir, files[0]), 'run directory')}",
+                    f"--error={_quoted(posixpath.join(run_dir, files[1]), 'run directory')}",
                     "--open-mode=append",
                     f"--chdir={_quoted(run_dir, 'run directory')}"]
     for key, flag in (("partition", "--partition"), ("account", "--account"), ("qos", "--qos"), ("nodes", "--nodes"),
-                      ("cpus", "--cpus-per-task"), ("mem", "--mem")):
+                      ("cpus", "--cpus-per-task"), ("ntasks", "--ntasks"), ("mem", "--mem"), ("mem_per_cpu", "--mem-per-cpu")):
         if options.get(key) is not None:
             d.append(f"{flag}={_directive_value(str(options[key]), key)}")
     time_limit = options.get("time")
@@ -185,27 +193,49 @@ def directives(options: Mapping, job: JobSpec, run_dir: str, grace: float, *, ar
     return lines
 
 
-def build_script(options: Mapping, job: JobSpec, *, run_dir: str, code_dir: str, cwd: str, python: str, helper: str,
-                 grace: float, array: str | None = None, pre: Sequence[str] = ()) -> str:
-    """The text of `job.sbatch`. Environment values are not in it: only the names, in a comment. `pre` holds
-    shell lines that run before the helper starts (the seam for job arrays)."""
+def helper_argv(job: JobSpec, *, run_dir: str, code_dir: str, cwd: str, python: str, helper: str, grace: float) -> list[str]:
+    """The helper's command line: `python helper --run-dir ... -- <job command>`, with the setup lines in front of the command."""
     argv = list(job.command.argv)
     if job.setup:
         script = "set -e\n" + "\n".join(job.setup) + '\nexec "$@"'
         argv = ["bash", "-c", script, "acadus", *argv]
-    helper_argv: list[str] = [python, HostPath(helper), "--run-dir", HostPath(run_dir), "--cwd", HostPath(cwd), "--root", HostPath(code_dir),
-                              "--grace", f"{grace:g}"]
+    out: list[str] = [python, HostPath(helper), "--run-dir", HostPath(run_dir), "--cwd", HostPath(cwd), "--root", HostPath(code_dir),
+                      "--grace", f"{grace:g}"]
     for art_id, path in job.artifacts:
-        helper_argv += ["--artifact", f"{art_id}={path}"]
+        out += ["--artifact", f"{art_id}={path}"]
     if job.timeout:
-        helper_argv += ["--timeout", f"{job.timeout:g}"]
-    helper_argv += ["--", *argv]
+        out += ["--timeout", f"{job.timeout:g}"]
+    return [*out, "--", *argv]
+
+
+def build_script(options: Mapping, job: JobSpec, *, run_dir: str, code_dir: str, cwd: str, python: str, helper: str,
+                 grace: float) -> str:
+    """The text of `job.sbatch`. Environment values are not in it: only the names, in a comment."""
     names = sorted(n for n in job.command.env if ENV_NAME.match(n))
-    lines = ["#!/bin/bash", *directives(options, job, run_dir, grace, array=array),
+    argv = helper_argv(job, run_dir=run_dir, code_dir=code_dir, cwd=cwd, python=python, helper=helper, grace=grace)
+    lines = ["#!/bin/bash", *directives(options, job, run_dir, grace),
              "# Written by acadus-exp. Values of environment variables are never written to this file: sbatch carries them (--export=ALL).",
-             "# Environment variables of the job: " + (" ".join(names) if names else "none"), *pre,
-             "exec " + " ".join(quote_arg(a) for a in helper_argv)]
+             "# Environment variables of the job: " + (" ".join(names) if names else "none"),
+             "exec " + " ".join(quote_arg(a) for a in argv)]
     return "\n".join(lines) + "\n"
+
+
+def split_env(specs: Sequence[JobSpec]) -> tuple[dict[str, str], list[dict[str, str]]]:
+    """For a job array: the variables with the same value in every task (they go through sbatch's environment) and,
+    per task, the variables whose value differs (the run id, the seed, the parameters; they are exported in the task's
+    script). A variable of the target's `env_vars` has one value for the whole experiment, so it is always common."""
+    names = {n for spec in specs for n in spec.command.env if ENV_NAME.match(n)}
+    common: dict[str, str] = {}
+    own: list[dict[str, str]] = [{} for _ in specs]
+    for n in sorted(names):
+        values = [spec.command.env.get(n) for spec in specs]
+        if all(v == values[0] and v is not None for v in values):
+            common[n] = values[0]  # type: ignore[assignment]
+        else:
+            for i, v in enumerate(values):
+                if v is not None:
+                    own[i][n] = v
+    return common, own
 
 
 @dataclass(frozen=True)
@@ -247,6 +277,7 @@ class SlurmScheduler(DirectScheduler):
         super().__init__(spec, host, grace=grace, helper_python=helper_python)
         self.options: Mapping = dict(getattr(spec, "options", {}) or {})
         self._bins: dict[str, str] = {}
+        self._tables: dict[str, tuple[float, dict[str, SlurmInfo]]] = {}
 
     # Commands on the host -----------------------------------------------------------------
 
@@ -340,9 +371,9 @@ class SlurmScheduler(DirectScheduler):
             data["cluster"] = cluster
         return JobHandle(self.kind, job_id, run_dir, data)
 
-    def _put_script(self, text: str, remote_path: str) -> None:
+    def _put_script(self, text: str, remote_path: str, name: str = SCRIPT_NAME) -> None:
         with tempfile.TemporaryDirectory(prefix="acadus-sbatch-") as tmp:
-            local = Path(tmp) / SCRIPT_NAME
+            local = Path(tmp) / name
             local.write_text(text, encoding="utf-8")
             local.chmod(0o600)
             self.host.put(local, remote_path)
@@ -357,6 +388,8 @@ class SlurmScheduler(DirectScheduler):
         """What Slurm says about the job now: `squeue` for a job it still holds, else `sacct`. None when neither knows it."""
         jid = handle.job_id
         cluster = self._cluster_args(handle)
+        if handle.data.get("array_job"):
+            return self._array_table(handle).get(jid)
         res = self._call("squeue", "--noheader", "--states=all", *cluster, "--jobs", jid, "-o", "%T|%r")
         line = next((ln for ln in res.stdout.splitlines() if "|" in ln), None) if res.returncode == 0 else None
         live: SlurmInfo | None = None
@@ -376,6 +409,37 @@ class SlurmScheduler(DirectScheduler):
             return SlurmInfo(word, (parts[2].strip() if len(parts) > 2 and parts[2].strip() not in ("", "None") else None), parts[1].strip() or None,
                              word in QUEUED_STATES | RUNNING_STATES)
         return live
+
+    def _array_table(self, handle: JobHandle) -> dict[str, SlurmInfo]:
+        """What Slurm says about every task of the handle's array, from one `squeue` and one `sacct` call, kept for a second so that
+        the poll of a whole sweep costs two calls, not two per task."""
+        array = handle.data["array_job"]
+        cached = self._tables.get(array)
+        if cached is not None and time.monotonic() - cached[0] < 1.0:
+            return cached[1]
+        cluster = self._cluster_args(handle)
+        table: dict[str, SlurmInfo] = {}
+        if self.find("sacct", required=False) is not None:
+            res = self._call("sacct", "--noheader", "--parsable2", "--allocations", *cluster, "--jobs", array, "-o", "JobID,State,ExitCode,Reason")
+            if res.returncode == 0:
+                for row in res.stdout.splitlines():
+                    parts = row.split("|")
+                    if len(parts) >= 4 and re.fullmatch(r"\d+_\d+", parts[0]):
+                        word = state_word(parts[1])
+                        reason = parts[3].strip()
+                        table[parts[0]] = SlurmInfo(word, reason if reason not in ("", "None") else None, parts[2].strip() or None, word in QUEUED_STATES | RUNNING_STATES)
+        res = self._call("squeue", "--noheader", "--states=all", "--array", *cluster, "--jobs", array, "-o", "%i|%T|%r")
+        if res.returncode == 0:
+            for row in res.stdout.splitlines():
+                parts = row.split("|")
+                if len(parts) >= 3 and re.fullmatch(r"\d+_\d+", parts[0].strip()):
+                    word = state_word(parts[1])
+                    reason = parts[2].strip()
+                    old = table.get(parts[0].strip())
+                    table[parts[0].strip()] = SlurmInfo(word, reason if reason not in ("", "None") else None, old.exit_code if old else None,
+                                                        word in QUEUED_STATES | RUNNING_STATES)
+        self._tables[array] = (time.monotonic(), table)
+        return table
 
     def _cancel_requested(self, run_dir: str) -> bool:
         try:
@@ -448,7 +512,7 @@ class SlurmScheduler(DirectScheduler):
             return JobStatus(JobState.CANCELLED, None, "Slurm cancelled the job", word)
         if mapped is JobState.FAILED:
             reason = EXPLANATIONS.get(word, f"the job ended as {word}")
-            tail = self._tail(run_dir)
+            tail = self._tail(handle.data.get("array_dir") or run_dir, f"slurm-{handle.data['array_task']}.err" if handle.data.get("array_dir") else SLURM_STDERR)
             detail = f"{reason} (Slurm {word})" + (f"; slurm.err ends: {tail}" if tail else "")
             return JobStatus(JobState.FAILED, exit_from_slurm(info.exit_code, word), detail, word, word == "TIMEOUT")
         return JobStatus(JobState.LOST, None, f"Slurm reports the unknown state {word} for job {handle.job_id}", word)
@@ -467,6 +531,80 @@ class SlurmScheduler(DirectScheduler):
         text = (res.stderr or res.stdout)
         if res.returncode != 0 and not re.search(r"already completing or completed|Invalid job id", text):
             raise JobError(f"scancel {handle.job_id} failed (exit {res.returncode}): {text.strip()[-300:]}")
+
+    def cancel_array(self, handles: Sequence[JobHandle]) -> None:
+        """Cancels a whole job array with one `scancel` (tasks that have not started leave the queue at once). A cancel
+        marker goes into each task's run directory first, so a later `status` knows the stop was requested."""
+        first = handles[0]
+        array = first.data["array_job"]
+        for h in handles:
+            marker = posixpath.join(h.run_dir, CANCEL_MARKER)
+            try:
+                self.host.run(["sh", "-c", 'touch "$1"', "sh", HostPath(marker) if self._remote else marker], timeout=30)
+            except HostError as e:
+                raise JobError(f"cannot write {marker}: {e}") from e
+        res = self._call("scancel", *self._cluster_args(first), array)
+        text = (res.stderr or res.stdout)
+        if res.returncode != 0 and not re.search(r"already completing or completed|Invalid job id", text):
+            raise JobError(f"scancel {array} failed (exit {res.returncode}): {text.strip()[-300:]}")
+        self._tables.pop(array, None)
+
+    def submit_array(self, specs: Sequence[JobSpec], *, concurrency: int | None = None) -> list[JobHandle]:
+        """One `sbatch --array=0-N-1%CONCURRENCY` for `specs`, each task a run of its own.
+
+        Each task keeps its run directory, with the helper and a `task.sh` that exports what differs between tasks (the run id,
+        the seed, the parameters) and `exec`s the helper, so `status.json`, the logs, and the hashes are those of a single job.
+        The array script, in a folder `array-<first run id>` beside the run directories, picks the task's script by
+        `SLURM_ARRAY_TASK_ID`. What is the same for every task, including the target's `env_vars`, travels through sbatch's own
+        environment as for a single job. The handles carry `array_job`, `array_task`, and `array_dir`; the job id is `ARRAY_TASK`."""
+        if not specs:
+            return []
+        path = HostPath if self._remote else str
+        run_dirs = [self._absolute(sp.run_dir) for sp in specs]
+        array_dir = posixpath.join(posixpath.dirname(run_dirs[0]), f"array-{posixpath.basename(run_dirs[0])}")
+        common, own = split_env(specs)
+        try:
+            python = self.helper_python_exe()
+            for sp, run_dir, extra in zip(specs, run_dirs, own, strict=True):
+                code_dir = self._absolute(sp.code_dir or sp.run_dir)
+                cwd = posixpath.join(code_dir, sp.command.cwd) if sp.command.cwd else code_dir
+                mk = self.host.run(["mkdir", "-p", path(run_dir)])
+                if mk.returncode != 0:
+                    raise JobError(f"cannot create the run directory {run_dir}: {mk.stderr.strip()}")
+                self.host.put(HELPER_SOURCE, posixpath.join(run_dir, HELPER_NAME))
+                argv = helper_argv(sp, run_dir=run_dir, code_dir=code_dir, cwd=cwd, python=python, helper=posixpath.join(run_dir, HELPER_NAME), grace=self.grace)
+                exports = [f"export {n}={shlex.quote(v)}" for n, v in sorted(extra.items())]
+                body = ["#!/bin/bash", "# Written by acadus-exp for one task of a job array. Variables with the same value in every task, including secrets, come from sbatch.",
+                        *exports, "exec " + " ".join(quote_arg(a) for a in argv)]
+                self._put_script("\n".join(body) + "\n", posixpath.join(run_dir, TASK_NAME), TASK_NAME)
+            mk = self.host.run(["mkdir", "-p", path(array_dir)])
+            if mk.returncode != 0:
+                raise JobError(f"cannot create {array_dir}: {mk.stderr.strip()}")
+            span = f"0-{len(specs) - 1}" + (f"%{concurrency}" if concurrency and concurrency < len(specs) else "")
+            head = directives(self.options, specs[0], array_dir, self.grace, array=span, files=("slurm-%a.out", "slurm-%a.err"))
+            head = [ln.replace(f"--job-name={specs[0].name}", f"--job-name=array-{specs[0].name}") for ln in head]
+            cases = [f'  {i}) exec bash {quote_path(posixpath.join(rd, TASK_NAME))} ;;' for i, rd in enumerate(run_dirs)]
+            text = "\n".join(["#!/bin/bash", *head, "# Written by acadus-exp. Each task runs the task.sh of its run directory.",
+                              'case "$SLURM_ARRAY_TASK_ID" in', *cases,
+                              '  *) echo "acadus-exp: no run for array task $SLURM_ARRAY_TASK_ID" >&2; exit 2 ;;', "esac"]) + "\n"
+            script_path = posixpath.join(array_dir, SCRIPT_NAME)
+            self._put_script(text, script_path)
+            res = self._call("sbatch", "--parsable", "--export=ALL", path(script_path), env=common, timeout=120)
+        except HostError as e:
+            raise JobError(f"cannot start the job array: {e}") from e
+        if res.returncode != 0:
+            raise JobError(f"sbatch refused the job array (exit {res.returncode}): {(res.stderr or res.stdout).strip()[-500:]}")
+        line = res.stdout.strip().splitlines()[-1] if res.stdout.strip() else ""
+        array, _, cluster = line.partition(";")
+        if not re.fullmatch(r"\d+", array):
+            raise JobError(f"sbatch printed no job id: {(res.stdout or res.stderr).strip()[-200:]}")
+        out: list[JobHandle] = []
+        for i, run_dir in enumerate(run_dirs):
+            data = {"grace": f"{self.grace:g}", "script": TASK_NAME, "array_job": array, "array_task": str(i), "array_dir": array_dir}
+            if cluster:
+                data["cluster"] = cluster
+            out.append(JobHandle(self.kind, f"{array}_{i}", run_dir, data))
+        return out
 
     def escalate(self, handle: JobHandle) -> None:
         """`scancel --signal=KILL --full`: SIGKILL to every process of the job, the batch shell included."""
