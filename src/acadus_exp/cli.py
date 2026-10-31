@@ -513,6 +513,28 @@ def cmd_targets_check(args) -> dict:
             **({"reason": f"{failed} check{'s' if failed != 1 else ''} failed"} if failed else {})}
 
 
+def cmd_serve(args) -> dict:
+    root = _require_project(args)
+    try:
+        import mcp  # noqa: F401
+    except ImportError as e:
+        raise ExpError("the MCP server needs the `mcp` extra: pip install 'acadus-exp[mcp]'") from e
+    from .mcp_server import serve
+    serve(root)
+    raise SystemExit(0)  # stdout carried the protocol; no closing JSON line
+
+
+def cmd_agent(args) -> dict:
+    from . import agents
+    if args.agent_command == "install":
+        res = agents.install(args.agent, scope=args.scope, root=_project(args), name=args.name, dry_run=args.dry_run)
+    else:
+        res = agents.uninstall(args.agent, scope=args.scope, name=args.name, dry_run=args.dry_run)
+    for step in res["steps"]:
+        say(step)
+    return res
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="acadus-exp", description="Run a project's experiments and record every run as provenance.")
     p.add_argument("--project", help="project root (default: nearest directory with .acadus/, from ACADUS_PROJECT_ROOT or the working directory)")
@@ -588,6 +610,20 @@ def build_parser() -> argparse.ArgumentParser:
     ru.add_argument("--state", choices=interfaces_states(), help="only runs in this state")
     ru.add_argument("--limit", type=int, default=50, metavar="N", help="at most N runs (default 50, 0 for all)")
     ru.set_defaults(func=cmd_runs)
+
+    se = sub.add_parser("serve", help="serve mcp: the run commands as an MCP server on stdio, for the project given by --project")
+    se.add_argument("what", choices=["mcp"])
+    se.set_defaults(func=cmd_serve)
+
+    ag = sub.add_parser("agent", help="register or remove the MCP server in Claude Code or Codex")
+    asub = ag.add_subparsers(dest="agent_command", required=True)
+    for verb, text in (("install", "register the MCP server for this project"), ("uninstall", "remove the registration")):
+        a = asub.add_parser(verb, parents=[common], help=text)
+        a.add_argument("agent", choices=["claude", "codex"])
+        a.add_argument("--scope", choices=["user", "project", "local"], default="user", help="where the agent stores the registration (default user)")
+        a.add_argument("--name", default="acadus-exp", help="the server's name in the agent (default acadus-exp)")
+        a.add_argument("--dry-run", action="store_true", help="print the commands and run nothing")
+        a.set_defaults(func=cmd_agent)
     return p
 
 
