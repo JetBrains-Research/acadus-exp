@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### The run format
+
+- `docs/run-format.md` specifies run record v2 (every field with its type, requirement, meaning, and default), the lifecycle (`queued`, `running`, `finished`, `failed`, `cancelled`, `lost`) and its transitions, run ids, the fingerprint rules written so that a second implementation reproduces them byte for byte, the `acadus-run/2` export, and how a version 1 record is read. It replaces the interpreter path in the inputs hash with an environment identity, and adds params and the seed.
+- JSON Schemas (draft 2020-12) `run-record-2.schema.json` and `acadus-run-2.schema.json` in `acadus_exp/schema/`. `jsonschema` becomes a dependency.
+- The reference implementation: `acadus_exp.fingerprint` (inputs hash, output hashes, selectors and formats of version 1, canonical JSON, environment identity, dirty patch hash) and `acadus_exp.runformat` (records, atomic writes, run id claims, lifecycle checks, the export with the refusals of the plugin's `RunExportService`).
+- The host helper `acadus_exp/helper/acadus_helper.py`: one standard-library file for Python 3.8 or later that runs a command on a host, writes `status.json` atomically at each state change, captures and hashes stdout and stderr, stops the process group on SIGTERM or SIGINT, and hashes the outputs the run wrote. `--hash-files` hashes files on their own.
+- Fixtures in `fixtures/run-format/` for the plugin's tests, with a Kotlin check (`kotlin-check/`) that recomputes the parts version 1 defined with the plugin's own code.
+- `acadus-exp export RUN` writes the `acadus-run/2` export of a finished run.
+- `ExpError` can carry extra keys, which the failure line prints.
+
 ### Repository scaffold
 
 - A Python package, `acadus-exp` (import name `acadus_exp`, Python 3.12 or later, `src/` layout, Hatch build), with the console script `acadus-exp`, the extras `dev` and `mcp`, and a committed `uv.lock`. The entry point groups `acadus_exp.runners`, `acadus_exp.hosts`, `acadus_exp.schedulers`, `acadus_exp.environments`, and `acadus_exp.trackers` are declared as commented placeholders in `pyproject.toml`.

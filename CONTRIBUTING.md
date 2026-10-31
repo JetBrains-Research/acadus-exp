@@ -23,7 +23,7 @@ sets both up and replaces the slow `pip freeze` in the environment signature.
 
 Every test works in its own `tmp_path`. Keep new tests free of fixed ports,
 fixed file names outside `tmp_path`, and timing windows measured in
-wall-clock seconds. CI runs the tests on Python 3.12 and 3.13 and skips
+wall-clock seconds. The helper tests also run the host helper under Python 3.8 when one is available (`uv python install 3.8`; `ACADUS_HELPER_PYTHONS` adds others). CI runs the tests on Python 3.12 and 3.13 and skips
 changes that touch only documentation.
 
 ## Layout
@@ -31,6 +31,7 @@ changes that touch only documentation.
 | Path | What it holds |
 |---|---|
 | `src/acadus_exp/` | The package: the command line, project discovery, the artifact helper, the manifest merge |
+| `fixtures/run-format/` | Shared fixtures for the run format, also run by the plugin. `generate.py` rewrites them; `kotlin-check/` verifies them against the plugin's Kotlin |
 | `src/acadus/` | The deprecated `acadus` import shim for acadus-provenance users |
 | `tests/` | The tests |
 | `docs/` | The documentation; `site/` renders it as the documentation site |

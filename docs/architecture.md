@@ -41,23 +41,26 @@ key: `~/.config/acadus/compute.yaml`, `.acadus/compute.yaml` (in git), and
 Every run, local or remote, ends as a JSON file in `.acadus/runs/` that the
 Acadus plugin and acadus-kb read.
 
+- **Built:** run record v2 and the `acadus-run/2` export, specified in
+  [Run format](run-format.md), with JSON Schemas, a reference implementation
+  (`acadus_exp.runformat`, `acadus_exp.fingerprint`), the stdlib-only host
+  helper, and shared fixtures. Version 1 records keep loading. acadus-exp owns
+  the format, and the plugin conforms to it through the fixtures.
 - **Built:** the record the artifact helper writes (`producer_id`, `script`,
   `inputs`, `artifacts`, `exit_code`, `env_signature`, `timestamp`; see
-  [Artifacts](artifacts.md)) and the merge of those records into the manifest.
-- **Planned:** run record v2, with a JSON Schema and written fingerprint rules.
-  It adds the runner, the resolved target, the job id, the command, the host,
-  parameters, the environment identity, output hashes, and a lifecycle state
-  (`queued`, `running`, `finished`, `failed`, `cancelled`, `lost`). Version 1
-  records keep loading. acadus-exp owns the format, and the plugin conforms to
-  it through shared fixtures.
+  [Artifacts](artifacts.md)), a version 1 record, and the merge of those
+  records into the manifest.
+- **Planned:** the commands that write version 2 records (`run`, `status`,
+  `cancel`) and the runners that call the reference implementation.
 
 ## Interfaces
 
 | Part | Status |
 |---|---|
-| Command line: `doctor`, `emit-manifest` | built |
+| Command line: `doctor`, `emit-manifest`, `export` | built |
 | Artifact helper `acadus_exp.artifact`, and the `acadus` import shim | built |
-| Command line: `run`, `status`, `logs`, `cancel`, `runs`, `export`, `targets` | planned |
+| Command line: `run`, `status`, `logs`, `cancel`, `runs`, `targets` | planned |
+| Host helper `acadus_exp/helper/acadus_helper.py` (Python 3.8 or later, standard library only) | built |
 | Experiments: sweeps over parameters and seeds, aggregation, export | planned |
 | MCP server (the `mcp` extra installs the SDK; there is no server yet) | planned |
 
@@ -69,4 +72,8 @@ Acadus plugin and acadus-kb read.
 | `acadus_exp.project` | Finding the folder that holds `.acadus/` |
 | `acadus_exp.artifact` | `run_context`, `figure`, `value`, and the run record writer |
 | `acadus_exp.manifest_emit` | The merge of run records into the manifest |
+| `acadus_exp.runformat` | Run record v2: reading, writing, lifecycle, the `acadus-run/2` export |
+| `acadus_exp.fingerprint` | The inputs hash, output hashes, canonical JSON, environment identity, the patch hash |
+| `acadus_exp.schema` | The JSON Schemas of the record and the export |
+| `acadus_exp.helper` | The host helper, one file for a remote host |
 | `acadus` | The deprecated import shim |

@@ -32,6 +32,12 @@ acadus-exp is under development. What exists today:
   `apptainer`, and `sbatch` are on `PATH`.
 - `acadus-exp emit-manifest`, which merges a project's run records into
   `.acadus/manifest.yaml`.
+- `acadus-exp export RUN`, which writes the `acadus-run/2` export of a finished
+  run.
+- The run format: run record v2, the fingerprint rules, the `acadus-run/2`
+  export, JSON Schemas, a reference implementation, a host helper for remote
+  machines, and fixtures that the Acadus plugin conforms to. See
+  [Run format](docs/run-format.md).
 - The artifact helper, `acadus_exp.artifact`, which a script uses to declare
   its figures and values and to write a run record.
 - A deprecated `acadus` import that forwards to the helper, for projects that
@@ -92,6 +98,7 @@ output, and `-q` prints only that line. See [Commands](docs/cli.md).
 
 - [Getting started](docs/getting-started.md)
 - [Artifacts](docs/artifacts.md): the Python helper
+- [Run format](docs/run-format.md): the run record, fingerprint rules, and export
 - [Commands](docs/cli.md)
 - [Architecture](docs/architecture.md): the planned layers and the run record
 - [Contributing](CONTRIBUTING.md) and the [changelog](CHANGELOG.md)

@@ -14,6 +14,7 @@ A failure prints `{"status": "failure", "reason": "..."}`.
 |---|---|
 | `doctor` | Reports the Python and package versions, the project, and the tools on `PATH` |
 | `emit-manifest [PROJECT_ROOT]` | Merges the run records in `.acadus/runs/` into `.acadus/manifest.yaml` |
+| `export RUN` | Writes the `acadus-run/2` export of a finished run into `.acadus/exports/` |
 
 More commands arrive with the pieces in [Architecture](architecture.md).
 
@@ -64,3 +65,21 @@ The JSON line has `manifest` (the path written), `producers` (their count),
 `added`, and `updated` (producer ids). The command fails, and leaves the
 manifest as it was, when the manifest is not valid YAML, is not a mapping, or
 lists a producer without an `id`.
+
+## export
+
+```sh
+acadus-exp export RUN
+```
+
+`RUN` is a run id: the name of a record's `.json` file in `.acadus/runs/`, or
+its `run_id`. Version 1 and version 2 records both export. The command writes
+`.acadus/exports/<run id>.json` in the `acadus-run/2` format
+([Run format](run-format.md)) and prints
+`{"status": "success", "export": PATH, "run_id": ..., "format": "acadus-run/2"}`.
+The project name is the manifest's `project:`, else the project folder's name.
+
+A run that cannot be exported is a failure with the reason and a stable `code`,
+for example `{"status": "failure", "reason": "...", "code": "path-absolute"}`.
+The codes are in the [Run format](run-format.md#refusals) page, plus
+`run-not-found` and `invalid-name` for the argument.

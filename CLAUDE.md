@@ -2,7 +2,7 @@
 
 Guidance for agents working in this repository.
 
-acadus-exp is the experiment runner of Acadus: it runs a project's producers locally or on remote machines and records every run as provenance that the Acadus plugin (`../acadus-plugin`, Kotlin) and acadus-kb (`../acadus-kb`, Python, the style reference) read. The plan is `../acadus-plugin/docs/implementation-experimentation-plan.md`. Only the scaffold, the artifact helper, `doctor`, and `emit-manifest` exist so far. Do not document features that do not exist.
+acadus-exp is the experiment runner of Acadus: it runs a project's producers locally or on remote machines and records every run as provenance that the Acadus plugin (`../acadus-plugin`, Kotlin) and acadus-kb (`../acadus-kb`, Python, the style reference) read. The plan is `../acadus-plugin/docs/implementation-experimentation-plan.md`. The scaffold, the artifact helper, `doctor`, `emit-manifest`, `export`, and the run format (record v2, fingerprint rules, export, host helper) exist so far. Do not document features that do not exist.
 
 ## Commands
 
@@ -21,6 +21,7 @@ uv lock                                     # after changing dependencies; commi
 - `src/acadus_exp/project.py`: project discovery (`--project`, then `ACADUS_PROJECT_ROOT`, then walk up from the working directory to `.acadus/`).
 - `src/acadus_exp/artifact.py`: the helper that runs inside users' scripts (`run_context`, `figure`, `value`). Standard library only. Reads `ACADUS_PROJECT_ROOT`, set by the plugin's `ExecutionService`.
 - `src/acadus_exp/manifest_emit.py`: merges run records into `.acadus/manifest.yaml`.
+- `src/acadus_exp/runformat.py`, `fingerprint.py`, `schema/`, `helper/acadus_helper.py`: the run format, specified in `docs/run-format.md`. The helper must stay standard-library only and Python 3.8 compatible. Change a rule in the spec, the code, and `fixtures/run-format/` together (`python fixtures/run-format/generate.py`).
 - `src/acadus/`: the deprecated import shim. It warns on import and re-exports; keep it free of logic.
 - `docs/` and `README.md` feed `site/build.py`; add a new page to its `PAGES` list.
 - Entry point groups (placeholders in `pyproject.toml`): `acadus_exp.runners`, `acadus_exp.hosts`, `acadus_exp.schedulers`, `acadus_exp.environments`, `acadus_exp.trackers`.
