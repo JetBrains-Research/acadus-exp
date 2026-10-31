@@ -189,7 +189,7 @@ class ApptainerEnvironment:
 
     def _resolve(self, path: str) -> str:
         """An absolute host path for a setting that may start with `~` or `$VAR`."""
-        if path.startswith(("~", "$")):
+        if path.startswith("~") or "$" in path:
             if hasattr(self.host, "resolve"):
                 try:
                     return self.host.resolve(path)
@@ -200,7 +200,7 @@ class ApptainerEnvironment:
         return path
 
     def _arg(self, path: str) -> str:
-        return HostPath(path) if self._remote() and path.startswith(("~", "$")) else path
+        return HostPath(path) if self._remote() and (path.startswith("~") or "$" in path) else path
 
     def cache_dir(self) -> str:
         if self._cache is None:

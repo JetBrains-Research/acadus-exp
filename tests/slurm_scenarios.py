@@ -18,6 +18,9 @@ EXTRA_MANIFEST = """\
   - id: hog
     run: {kind: python, script: scripts/hog.py}
     artifacts: []
+  - id: longsleep
+    run: {kind: python, script: scripts/longsleep.py}
+    artifacts: []
   - id: quick
     run: {kind: python, script: scripts/quick.py}
     artifacts: []
@@ -36,6 +39,7 @@ print("allocated", flush=True)
 """
 
 QUICK = "print('quick')\n"
+LONGSLEEP = "import time\nprint('started', flush=True)\ntime.sleep(900)\n"
 
 
 def sched(**settings) -> str:
@@ -50,6 +54,7 @@ def setup(exp, remote, **scheduler) -> None:
     exp.manifest(sc.MANIFEST + EXTRA_MANIFEST)
     exp.write("scripts/hog.py", HOG)
     exp.write("scripts/quick.py", QUICK)
+    exp.write("scripts/longsleep.py", LONGSLEEP)
     exp.write("conf/a.txt", "an argument file\n")
     exp.commit_all()
     remote.set_target("", None, sched(**scheduler))
@@ -95,7 +100,7 @@ def secrets_stay_off_disk(exp, remote, capsys, monkeypatch) -> None:
 def timeout_run(exp, remote, capsys, *, time_limit: str) -> dict:
     """A command that outlives the Slurm time limit ends `failed` with `timed_out` and the Slurm state TIMEOUT."""
     setup(exp, remote, time=time_limit)
-    out, rec = run_to_end(exp, capsys, "sleepy")
+    out, rec = run_to_end(exp, capsys, "longsleep")
     assert out["state"] == "failed" and out["status"] == "failure", out
     assert rec["state"] == "failed" and rec["timed_out"] is True and rec["scheduler_state"] == "TIMEOUT", rec
     assert "TIMEOUT" in out["reason"], out

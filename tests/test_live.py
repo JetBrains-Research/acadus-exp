@@ -120,3 +120,106 @@ def test_a_data_mapping_inside_docker(exp, docker_remote, capsys):
 def test_docker_with_gpus_all_lists_the_gpu(exp, docker_remote, capsys):
     text = sc.gpu_run(exp, docker_remote, capsys, f"{{kind: docker, image: '{PYTHON_IMAGE}', gpus: all}}")
     assert "GPU 0" in text
+
+
+# Slurm (a host with sbatch: the testbed's single-node cluster) -------------------------------
+
+import slurm_scenarios as ss  # noqa: E402
+
+SIF_CACHE = f"{BASE}/acadus-exp-sif-cache"  # outside the per-test folder, so the image is pulled once
+CPU = ss.sched(partition="cpu", time="00:05:00", mem="1G")
+GPU = ss.sched(partition="gpu", time="00:05:00", mem="1G", gpus=1)
+APPTAINER = f"{{kind: apptainer, image: 'docker://python:3.12-slim', cache: {SIF_CACHE}}}"
+
+
+def _slurm_remote(exp, monkeypatch, scheduler):
+    r = remote_ssh.make_remote(exp, monkeypatch, HOST, BASE, scheduler=scheduler)
+    if r.host.run(["bash", "-lc", "command -v sbatch"]).returncode != 0:
+        r.cleanup()
+        pytest.skip(f"{HOST} has no sbatch")
+    return r
+
+
+@pytest.fixture
+def slurm_remote(exp, monkeypatch):
+    r = _slurm_remote(exp, monkeypatch, CPU)
+    yield r
+    r.cleanup()
+    runs._HOSTS.clear()
+
+
+@pytest.fixture
+def slurm_gpu(exp, monkeypatch):
+    r = _slurm_remote(exp, monkeypatch, GPU)
+    yield r
+    r.cleanup()
+    runs._HOSTS.clear()
+
+
+@live
+def test_slurm_a_cpu_job_with_code_sync_of_a_dirty_tree(exp, slurm_remote, capsys, monkeypatch):
+    out = sc.full_run(exp, slurm_remote, capsys, monkeypatch)
+    rec = exp.record(out["run_id"])
+    assert rec["job_id"].isdigit() and rec["scheduler_state"] == "COMPLETED"
+
+
+@live
+def test_slurm_secrets_stay_off_disk(exp, slurm_remote, capsys, monkeypatch):
+    ss.secrets_stay_off_disk(exp, slurm_remote, capsys, monkeypatch)
+
+
+@live
+def test_slurm_a_job_over_its_memory_is_out_of_memory(exp, slurm_remote, capsys):
+    ss.oom_run(exp, slurm_remote, capsys, mem="100M")
+
+
+@live
+def test_slurm_a_job_over_its_time_limit_is_a_timeout(exp, slurm_remote, capsys):
+    ss.timeout_run(exp, slurm_remote, capsys, time_limit="00:01:00")  # Slurm's smallest limit is a minute
+
+
+@live
+def test_slurm_cancel_a_running_job(exp, slurm_remote, capsys):
+    ss.cancel_running(exp, slurm_remote, capsys)
+
+
+@live
+def test_slurm_a_queued_job_shows_its_reason_and_is_cancelled(exp, slurm_remote, capsys):
+    ss.queued_then_cancelled(exp, slurm_remote, capsys, scheduler={"partition": "cpu", "cpus": 12, "time": "00:05:00"})  # the first job takes all 12 CPUs
+
+
+@live
+def test_slurm_detach_then_status_from_a_new_process(exp, slurm_remote, capsys):
+    ss.detach_new_process(exp, slurm_remote, capsys)
+
+
+@live
+def test_slurm_a_gpu_job_lists_the_gpu(exp, slurm_gpu, capsys):
+    assert "GPU 0" in sc.gpu_run(exp, slurm_gpu, capsys, "bare")
+
+
+@live
+def test_slurm_apptainer_runs_the_producer(exp, slurm_remote, capsys):
+    rec = sc.environment_run(exp, slurm_remote, capsys, APPTAINER, kind="apptainer")
+    assert rec["environment_identity"]["identity"].startswith("image=sha256:") and rec["scheduler_state"] == "COMPLETED"
+
+
+@live
+def test_slurm_apptainer_with_nv_lists_the_gpu(exp, slurm_gpu, capsys):
+    env = f"{{kind: apptainer, image: 'docker://python:3.12-slim', nv: true, cache: {SIF_CACHE}}}"
+    assert "GPU 0" in sc.gpu_run(exp, slurm_gpu, capsys, env)
+
+
+@live
+def test_slurm_modules_with_an_inner_uv_environment(exp, slurm_remote, capsys):
+    rec = sc.environment_run(exp, slurm_remote, capsys, "{kind: modules, load: [acadus-test/1.0], purge: true, inner: {kind: uv}}", kind="modules")
+    ident = rec["environment_identity"]["identity"]
+    assert "modules=acadus-test/1.0" in ident and "lock=" in ident and "python=" in ident
+
+
+@live
+def test_slurm_targets_check(exp, slurm_remote, capsys):
+    ss.setup(exp, slurm_remote, partition="cpu", account="testbed", time="00:05:00", cpus=1)
+    code, out = sc.cli_json(capsys, "targets", "check", "rt")
+    checks = {c["check"]: c for c in out["checks"]}
+    assert code == 0 and all(checks[n]["status"] == "ok" for n in ("sbatch", "squeue", "sacct", "scancel", "partition", "time", "account")), out["checks"]
