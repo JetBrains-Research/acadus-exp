@@ -293,6 +293,9 @@ def test_defaults_of_a_bare_local_target():
     ("env: {kind: docker, image: i, mounts: ['/a:/b:xx']}", "unknown mode"),
     ("env: {kind: docker, image: i, gpus: -1}", "all, a count"),
     ("env: {kind: docker, image: i, extra: [x]}", "unknown setting 'extra'"),
+    ("env: {kind: podman, image: i, pull: sometimes}", "missing, always, or never"),
+    ("env: {kind: docker, image: i, user: root}", "true, false, or UID"),
+    ("env: {kind: conda, name: e, tool: pip}", "conda, mamba, or micromamba"),
     ("env: {kind: apptainer, image: i, nv: true, gpus: false}", "disagree"),
     ("env: {kind: apptainer, image: i, nv: maybe}", "true or false"),
     ("env: {kind: venv}", "path: is required"),
@@ -441,3 +444,14 @@ def test_problem_source_names_the_layer_file(tmp_path):
     cfg = load_config(root, environ={"XDG_CONFIG_HOME": str(tmp_path / "none")})
     (p,) = cfg.targets["t"].problems
     assert p.source == str(root / ".acadus" / "compute.yaml") and p.scope == "t" and p.field == "code"
+
+
+def test_container_pull_user_and_conda_exe_settings():
+    _, e = one("env: {kind: podman, image: i, pull: always, user: '1000:100'}")
+    assert e.target.env.options["pull"] == "always" and e.target.env.options["user"] == "1000:100"
+    _, e = one("env: {kind: docker, image: i, user: false}")
+    assert e.target.env.options["user"] == "off" and "pull" not in e.target.env.options
+    _, e = one("env: {kind: docker, image: i}")
+    assert "user" not in e.target.env.options
+    _, e = one("env: {kind: conda, name: e, tool: micromamba, exe: /opt/mm/bin/micromamba}")
+    assert e.target.env.options["exe"] == "/opt/mm/bin/micromamba" and e.target.env.options["tool"] == "micromamba"

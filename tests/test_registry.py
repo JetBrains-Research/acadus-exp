@@ -53,7 +53,7 @@ def test_builtins_are_found_without_entry_points():
     assert reg.problems() == []
     assert reg.kinds("host") == ("local",)
     assert reg.kinds("scheduler") == ("direct",)
-    assert reg.kinds("environment") == ("bare", "venv", "uv")
+    assert reg.kinds("environment") == ("bare", "venv", "uv", "conda", "docker", "podman")
 
 
 def test_the_installed_package_registers_its_own_builtins_without_duplicates():

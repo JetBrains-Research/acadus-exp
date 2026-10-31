@@ -572,7 +572,7 @@ def _parse_env(raw: Any, iss: _Issues, kinds: Mapping[str, tuple[str, ...]], ex:
         o["frozen"] = _bool(rest, "frozen", where, iss)
         return done()
     if kind == "conda":
-        _check_keys(raw, ("kind", "name", "prefix", "tool"), where, iss)
+        _check_keys(raw, ("kind", "name", "prefix", "tool", "exe"), where, iss)
         name = _str(rest, "name", where, iss, ex)
         prefix = _str(rest, "prefix", where, iss, ex)
         if (name is None) == (prefix is None):
@@ -586,6 +586,9 @@ def _parse_env(raw: Any, iss: _Issues, kinds: Mapping[str, tuple[str, ...]], ex:
         if tool not in ("conda", "mamba", "micromamba"):
             iss.err(f"{where}.tool", "must be conda, mamba, or micromamba")
         o["tool"] = tool
+        exe = _str(rest, "exe", where, iss, ex)
+        if exe:
+            o["exe"] = exe
         return done()
     if kind == "modules":
         _check_keys(raw, ("kind", "load", "purge", "inner"), where, iss)
@@ -608,7 +611,7 @@ def _parse_env(raw: Any, iss: _Issues, kinds: Mapping[str, tuple[str, ...]], ex:
     if kind in ("docker", "podman"):
         if inner:
             iss.err(where, f"'{kind}' cannot nest inside modules")
-        _check_keys(raw, ("kind", "image", "mounts", "gpus", "extra_args"), where, iss)
+        _check_keys(raw, ("kind", "image", "mounts", "gpus", "extra_args", "pull", "user"), where, iss)
         image = _str(rest, "image", where, iss, ex, required=True)
         if image:
             if re.search(r"\s", image):
@@ -617,6 +620,20 @@ def _parse_env(raw: Any, iss: _Issues, kinds: Mapping[str, tuple[str, ...]], ex:
         mounts = _parse_mounts(rest, where, iss, ex)
         o["mounts"] = mounts or ()
         o["gpus"] = _parse_gpus(rest, where, iss)
+        pull = rest.get("pull", "missing")
+        if pull not in ("missing", "always", "never"):
+            iss.err(f"{where}.pull", "must be missing, always, or never")
+            pull = "missing"
+        if pull != "missing":
+            o["pull"] = pull
+        user = rest.get("user", "auto")
+        if isinstance(user, bool):
+            user = "auto" if user else "off"
+        if not (user in ("auto", "off") or (isinstance(user, str) and re.fullmatch(r"\d+(:\d+)?", user))):
+            iss.err(f"{where}.user", "must be true, false, or UID or UID:GID")
+            user = "auto"
+        if user != "auto":
+            o["user"] = user
         o["extra_args"] = tuple(_str_list(rest, "extra_args", where, iss) or ())
         return done()
     if kind == "apptainer":

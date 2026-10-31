@@ -44,6 +44,9 @@ direct = "acadus_exp.schedulers.direct:DirectScheduler"
 bare = "acadus_exp.environments.bare:BareEnvironment"
 venv = "acadus_exp.environments.venv:VenvEnvironment"
 uv = "acadus_exp.environments.uv:UvEnvironment"
+conda = "acadus_exp.environments.conda:CondaEnvironment"
+docker = "acadus_exp.environments.docker:DockerEnvironment"
+podman = "acadus_exp.environments.podman:PodmanEnvironment"
 
 # [project.entry-points."acadus_exp.trackers"]      # optional mirrors to MLflow or W&B
 
@@ -57,4 +60,9 @@ include = ["src", "tests", "fixtures", "docs", "README.md", "LICENSE", "CHANGELO
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
-markers = ["slow: takes more than 10 seconds"]
+markers = [
+  "slow: takes more than 10 seconds",
+  "docker: runs a producer in Docker; skipped without a docker daemon",
+  "podman: runs a producer in Podman; skipped without a working podman",
+  "conda: runs a producer in a conda environment; skipped without conda, mamba, or micromamba",
+]

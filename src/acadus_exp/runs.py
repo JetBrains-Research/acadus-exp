@@ -56,7 +56,7 @@ def _registry_get(reg, interface: str, kind: str):
     try:
         return reg.get(interface, kind)
     except KeyError as e:
-        raise ExpError(f"{e.args[0]}. This version builds the local pipeline: host local, scheduler direct, environments bare, venv, and uv.", code="not-available") from e
+        raise ExpError(f"{e.args[0]}. This version builds host local, scheduler direct, and the environments bare, venv, uv, conda, docker, and podman.", code="not-available") from e
 
 
 def build_backend(reg, target: Target, root: Path) -> Backend:
@@ -104,12 +104,25 @@ def _iso_ms(ms: int) -> str:
     return runformat.iso(datetime.fromtimestamp(ms / 1000.0, timezone.utc))
 
 
+CONTAINER_KINDS = ("docker", "podman", "apptainer")
+
+
 def identity_record(kind: str, ident: Mapping[str, str | None]) -> dict:
-    """The record's `environment_identity` from an environment's `identity()` map."""
+    """The record's `environment_identity` from an environment's `identity()` map.
+
+    A container kind has the identity `image=<digest>` (the image's content pins the interpreter and
+    the packages); its Python version stays in `details`. The other kinds have `python=<version>` and
+    `lock=<hash>`."""
+    if kind in CONTAINER_KINDS and ident.get("image_digest"):
+        out: dict = {"kind": kind, "identity": fingerprint.identity_string({"image": str(ident["image_digest"])})}
+        details = {k: v for k, v in ident.items() if k not in ("image_digest", "lockfile_hash") and v}
+        if details:
+            out["details"] = details
+        return out
     pairs = {"python": ident.get("interpreter_version") or "unknown"}
     if ident.get("lockfile_hash"):
         pairs["lock"] = ident["lockfile_hash"]
-    out: dict = {"kind": kind, "identity": fingerprint.identity_string(pairs)}
+    out = {"kind": kind, "identity": fingerprint.identity_string(pairs)}
     details = {k: v for k, v in ident.items() if k not in ("interpreter_version", "lockfile_hash") and v}
     if not ident.get("interpreter_version") and "problem" not in details:
         details["problem"] = "the Python version could not be determined"
@@ -276,11 +289,12 @@ def start_run(root: Path, producer_id: str, *, reg, manifest, cfg: ComputeConfig
         extra_env = {"ACADUS_PROJECT_ROOT": str(root), "ACADUS_RUN_ID": run_id, "ACADUS_PRODUCER_ID": producer.id}
         if seed is not None:
             extra_env["ACADUS_SEED"] = str(seed)
+        forwarded = {n: os.environ[n] for n in target.env_vars if n in os.environ}  # the target's `env_vars`: names in the configuration, values from this process
         try:
-            wrapped = backend.env.wrap(command, run_dir=run_dir)
+            wrapped = backend.env.wrap(Command(command.argv, {**forwarded, **command.env}, command.cwd, command.inputs), run_dir=run_dir)
         except AcadusExpPluginError as e:
             raise ExpError(str(e), code="environment-error") from e
-        job_command = Command(tuple(wrapped.argv), {**command.env, **extra_env, **wrapped.env}, command.cwd, command.inputs)
+        job_command = Command(tuple(wrapped.argv), {**forwarded, **command.env, **extra_env, **wrapped.env}, command.cwd, command.inputs)
 
         record = runformat.RunRecord.new(run_id, producer.id, "acadus-exp", at=runformat._time_from_run_id(run_id))
         record.script = script
@@ -451,6 +465,12 @@ def _finalize(root: Path, rec: runformat.RunRecord, job: dict, backend: Backend,
     if state == "cancelled":
         changes["timed_out"] = False
     rec.transition(state, at=data.get("ended_at"), **changes)
+    cleanup = getattr(backend.env, "cleanup", None)
+    if cleanup is not None:  # a container whose `run` process was killed may still be running
+        try:
+            cleanup(job["run_dir"])
+        except Exception:
+            pass
 
     # Logs: copied next to the record, left out when empty.
     runs = runstore.runs_dir(root)

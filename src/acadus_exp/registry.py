@@ -42,6 +42,9 @@ BUILTINS: dict[str, dict[str, str]] = {
         "bare": "acadus_exp.environments.bare:BareEnvironment",
         "venv": "acadus_exp.environments.venv:VenvEnvironment",
         "uv": "acadus_exp.environments.uv:UvEnvironment",
+        "conda": "acadus_exp.environments.conda:CondaEnvironment",
+        "docker": "acadus_exp.environments.docker:DockerEnvironment",
+        "podman": "acadus_exp.environments.podman:PodmanEnvironment",
     },
 }
 

@@ -321,12 +321,13 @@ class Environment(Protocol):
 
     An environment reads its settings from its `EnvSpec` and uses its `Host` only in `identity`.
 
-    Three optional extras, which the built-in environments offer and the caller uses when present:
+    Four optional extras, which the built-in environments offer and the caller uses when present:
     a settable `code_dir` attribute (the host directory that relative paths in the settings resolve
     against; the caller sets it after construction), `project_python() -> str` (the interpreter
     that stands for a producer's `interpreter: project`), and `check() -> list[dict]` (cheap
     checks for `targets check`, each `{"check", "status", "message"}` with `status` one of `ok`,
-    `warning`, `failed`).
+    `warning`, `failed`), and `cleanup(run_dir)` (called when a run is finalized, to remove what a
+    killed job left behind, such as a container; idempotent, best effort).
     """
 
     kind: ClassVar[str]
