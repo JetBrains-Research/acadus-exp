@@ -10,7 +10,8 @@ pytest.importorskip("mcp")
 from acadus_exp import mcp_server  # noqa: E402
 from acadus_exp.mcp_server import REGISTRY, Ctx  # noqa: E402
 
-EXPECTED = ["doctor", "manifest_check", "targets_list", "targets_check", "run", "status", "logs", "cancel", "runs", "export"]
+EXPECTED = ["doctor", "manifest_check", "targets_list", "targets_check", "run", "status", "logs", "cancel", "runs", "export",
+            "experiment_list", "experiment_run", "experiment_status", "experiment_cancel", "experiment_compare", "experiment_export"]
 
 
 def call(exp, tool_name, **args):
@@ -29,8 +30,8 @@ def wait_for(exp, run_id, states=("finished", "failed", "cancelled"), timeout=30
 
 def test_the_registry_names_every_tool_and_flags_the_writes():
     assert list(REGISTRY) == EXPECTED
-    assert {n for n, t in REGISTRY.items() if t.writes} == {"run", "cancel", "export"}
-    for name in ("run", "cancel"):
+    assert {n for n, t in REGISTRY.items() if t.writes} == {"run", "cancel", "export", "experiment_run", "experiment_cancel", "experiment_export"}
+    for name in ("run", "cancel", "experiment_run", "experiment_cancel"):
         assert "confirm with the person first" in REGISTRY[name].description
     assert "confirm" not in REGISTRY["status"].description
     assert "Confirm with the person before" in mcp_server.INSTRUCTIONS
@@ -126,3 +127,37 @@ def test_serve_without_the_mcp_package_says_so(exp, monkeypatch, capsys):
     monkeypatch.setitem(sys.modules, "mcp", None)
     assert cli.main(["-q", "serve", "mcp"]) == 1
     assert "acadus-exp[mcp]" in capsys.readouterr().out
+
+
+EXPERIMENT = """\
+id: sweep
+producer: hello
+params: {grid: {n: [1, 2]}}
+seeds: {count: 2}
+budget: {max_runs: 10}
+"""
+
+
+def test_experiment_tools_run_follow_compare_and_export(exp):
+    exp.write(".acadus/experiments/sweep.yaml", EXPERIMENT)
+    exp.commit_all()
+    listed = call(exp, "experiment_list")["experiments"]
+    assert listed[0]["id"] == "sweep" and listed[0]["planned"] == 4 and listed[0]["state"] == "not-started"
+    dry = call(exp, "experiment_run", experiment="sweep", dry_run=True)
+    assert dry["dry_run"] and dry["to_run"] == 4
+    started = call(exp, "experiment_run", experiment="sweep")
+    assert started["status"] == "success" and started["detached"] is True
+    deadline = time.time() + 40
+    while time.time() < deadline:
+        st = call(exp, "experiment_status", experiment="sweep")
+        if st["state"] not in ("running",):
+            break
+        time.sleep(0.2)
+    assert st["state"] == "complete" and st["counts"]["finished"] == 4
+    cmp_ = call(exp, "experiment_compare", experiment="sweep", metrics=["acc"])
+    assert cmp_["metrics"] == ["acc"] and cmp_["configurations"][0]["metrics"]["acc"]["n"] == 2
+    assert call(exp, "experiment_compare", experiment="sweep", metrics=["zz"])["code"] == "unknown-metric"
+    out = call(exp, "experiment_export", experiment="sweep", outcome="mixed", statement="no clear winner")
+    assert out["status"] == "success" and out["runs"] == 4 and "--outcome mixed" in out["command"]
+    assert call(exp, "experiment_cancel", experiment="sweep")["status"] == "no-op"
+    assert call(exp, "experiment_status", experiment="ghost")["code"] == "experiment-not-found"

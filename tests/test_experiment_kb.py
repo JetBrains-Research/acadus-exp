@@ -1,0 +1,77 @@
+"""The command `experiment export` prints is run against a real acadus-kb in a scratch knowledge base.
+
+The test needs acadus-kb: an `acadus-kb` on PATH, the program named by ACADUS_KB_BIN, or an importable
+`acadus_kb` package. Without one it is skipped."""
+import importlib.util
+import json
+import os
+import shutil
+import subprocess
+import sys
+
+import pytest
+from test_experiment_run import GRID, run_cli, sw  # noqa: F401  (sw is a fixture)
+
+pytestmark = pytest.mark.kb
+
+
+def kb_program() -> list[str] | None:
+    explicit = os.environ.get("ACADUS_KB_BIN")
+    if explicit:
+        return [explicit]
+    found = shutil.which("acadus-kb")
+    if found:
+        return [found]
+    if importlib.util.find_spec("acadus_kb") is not None:
+        return [sys.executable, "-m", "acadus_kb"]
+    return None
+
+
+@pytest.fixture
+def kb(tmp_path):
+    program = kb_program()
+    if program is None:
+        pytest.skip("acadus-kb is not installed (set ACADUS_KB_BIN, or put acadus-kb on PATH)")
+    root = tmp_path / "kb"
+    root.mkdir()
+    env = {**os.environ, "ACADUS_USER": "tester@example.com", "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
+           "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+
+    def call(*args: str) -> dict:
+        p = subprocess.run([*program, "-q", *args], cwd=root, env=env, capture_output=True, text=True)
+        try:
+            out = json.loads(p.stdout.strip().splitlines()[-1])
+        except (IndexError, ValueError):
+            out = {"status": "failure", "reason": p.stdout + p.stderr}
+        out["returncode"] = p.returncode
+        return out
+
+    assert call("init", ".", "--name", "scratch")["status"] == "success"
+    assert call("extensions", "enable", "ideation")["status"] == "success"
+    idea = call("ideation", "new", "--type", "hypothesis", "--title", "deeper helps", "--statement", "Deeper models score higher.")
+    assert idea["status"] == "success", idea
+    call.idea = idea["idea"]["id"]
+    call.program = program
+    call.root = root
+    call.env = env
+    return call
+
+
+def test_the_printed_command_records_one_result_citing_every_run(sw, capsys, kb):  # noqa: F811
+    sw.write(".acadus/experiments/sweep.yaml", GRID.replace("idea-trust-probe-abcdef", kb.idea).replace("version: 2", "version: 1"))
+    sw.commit_all()
+    code, out = run_cli(capsys, "experiment", "run", "sweep")
+    assert code == 0 and out["counts"]["finished"] == 8
+    code, exported = run_cli(capsys, "experiment", "export", "sweep", "--outcome", "supports", "--statement", "Depth 3 beat depth 2 in all seeds.")
+    assert code == 0 and exported["runs"] == 8
+    argv = exported["argv"]
+    assert argv[0] == "acadus-kb"
+    p = subprocess.run([*kb.program, "-q", *argv[1:]], cwd=kb.root, env=kb.env, capture_output=True, text=True)
+    last = json.loads(p.stdout.strip().splitlines()[-1])
+    assert p.returncode == 0 and last["status"] == "success", p.stdout + p.stderr
+    assert last["result"]["runs"] == 8 and last["result"]["outcome"] == "supports" and last["result"]["tests"] == f"{kb.idea}@1"
+    shown = kb("ideation", "result", "show", last["result"]["id"])
+    assert shown["status"] == "success" and len(shown["frontmatter"]["runs"]) == 8
+    refs = {r["ref"] for r in shown["frontmatter"]["runs"]}
+    assert len(refs) == 8 and all(ref.startswith("acadus:") for ref in refs)
+    assert {r["run_id"] for r in shown["frontmatter"]["runs"]} == {r["run_id"] for r in out["runs"]}

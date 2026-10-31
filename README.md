@@ -57,7 +57,9 @@ acadus-exp is under development. What exists today:
 
 - Remote runs over SSH: code shipping (`code: sync` of the tree at the run's commit plus the uncommitted changes, `clone`, `shared`), `data` mappings, per-run code directories with hard-linked unchanged files, and fetching only the declared artifacts with hash checks. See [Remote hosts](docs/remote.md).
 
-Slurm, the other environments (`apptainer`, `modules`), and experiments are planned and are not built. [Architecture](docs/architecture.md)
+- `acadus-exp experiment run | status | cancel | list | compare | aggregate | export`: sweeps of one producer over a parameter grid or list and seeds, declared in `.acadus/experiments/<id>.yaml`, with concurrency and budget limits, resume at the same commit, a comparison per configuration (mean, standard deviation, min, max, count), an aggregate file with its own run record, and an export bundle with the exact `acadus-kb ideation result add` command. The MCP server has the matching `experiment_*` tools. See [Experiments](docs/experiments.md).
+
+Slurm (and job arrays for experiments), the other environments (`apptainer`, `modules`), and the trackers are planned and are not built. [Architecture](docs/architecture.md)
 separates what is planned from what exists.
 
 ## Install
@@ -136,6 +138,7 @@ output, and `-q` prints only that line. See [Commands](docs/cli.md).
 - [Compute configuration](docs/configuration.md): layers, targets, validation
 - [Running a producer](docs/running.md): the local pipeline, states, locks, cancel
 - [Remote hosts](docs/remote.md): ssh targets, code shipping, data mappings, locks, troubleshooting
+- [Experiments](docs/experiments.md): sweeps, resume, budget, compare, aggregate, export to acadus-kb
 - [Commands](docs/cli.md)
 - [MCP server](docs/mcp.md): tools for Claude Code, Codex, and other clients
 - [Architecture](docs/architecture.md): the planned layers and the run record

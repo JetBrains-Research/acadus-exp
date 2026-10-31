@@ -75,7 +75,7 @@ Acadus plugin and acadus-kb read.
 | Command line: `doctor`, `emit-manifest`, `export`, `manifest check`, `manifest migrate`, `targets list`, `targets show`, `targets check`, `run`, `status`, `logs`, `cancel`, `runs`, `serve mcp`, `agent install` | built |
 | Artifact helper `acadus_exp.artifact`, and the `acadus` import shim | built |
 | Host helper `acadus_exp/helper/acadus_helper.py` (Python 3.8 or later, standard library only) | built |
-| Experiments: sweeps over parameters and seeds, aggregation, export | planned |
+| Experiments: sweeps over parameters and seeds on one target, concurrency and budget, aggregation, export to acadus-kb ([Experiments](experiments.md)) | built; job arrays on Slurm planned |
 | MCP server `acadus-exp serve mcp` and `agent install` | built |
 
 ## Layout of the code
@@ -97,6 +97,11 @@ Acadus plugin and acadus-kb read.
 | `acadus_exp.runners` | The `python` and `command` runners |
 | `acadus_exp.runs` | The run pipeline: start, track, finalize, cancel, logs |
 | `acadus_exp.runstore` | Records, job files, and producer locks under `.acadus/` |
+| `acadus_exp.experiment` | The experiment file: reading, problems, expansion into configurations and planned runs |
+| `acadus_exp.sweep` | The driver of an experiment: plan, state file, concurrency, budget, status, cancel, detach |
+| `acadus_exp.aggregate` | `compare` statistics and the aggregate artifact with its run record |
+| `acadus_exp.bundle` | The export bundle and the `acadus-kb` command |
+| `acadus_exp.experiment_cmds` | The `experiment` commands, shared by the command line and the MCP server |
 | `acadus_exp.codeship` | Shipping a run's code to a host: the tree at the commit, the dirty patch, data links, the sync lock, `clone` |
 | `acadus_exp.checks` | `targets check` |
 | `acadus_exp.hosts`, `schedulers`, `environments` | `local`, `ssh`; `direct`; `bare`, `venv`, `uv`, `conda`, `docker`, `podman` |

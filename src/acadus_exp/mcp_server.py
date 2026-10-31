@@ -5,9 +5,9 @@ as its last line, so an agent and a person see the same answers. The project is 
 starts. A tool never prints: stdout carries the protocol, so the commands run with `cli.QUIET` set.
 A run started here is always detached; the agent follows it with `status` and `logs`.
 
-The tools live in a small registry (`REGISTRY`) with a `writes` flag. `run`, `cancel`, and `export`
-change state; the first two start or stop work on a machine, and their descriptions tell the agent to
-confirm with the person first. Annotations are real objects (no `from __future__ import annotations`)
+The tools live in a small registry (`REGISTRY`) with a `writes` flag. `run`, `cancel`, `export`, and the
+experiment tools `experiment_run`, `experiment_cancel`, and `experiment_export` change state; those
+that start or stop work on a machine tell the agent to confirm with the person first. Annotations are real objects (no `from __future__ import annotations`)
 because the MCP framework reads them at registration.
 """
 import inspect
@@ -35,9 +35,14 @@ server. Follow it with `status` (every run in progress, or one run) and `logs` (
 `offset` and `limit`; pass the returned `next_offset` for the next page). `runs` lists the records,
 newest first, and `export` writes the acadus-run/2 export of a finished run into `.acadus/exports/`.
 
-`run` and `cancel` start and stop work on a machine. Confirm with the person before calling either,
-and name the producer, the target, and the parameters. Every result has a `status`: `success`,
-`failure` with a `reason`, or `no-op`. A failed tool call returns that JSON; it does not raise."""
+An experiment is a sweep of one producer over parameters and seeds, declared in
+`.acadus/experiments/<id>.yaml`. `experiment_list` shows them, `experiment_run` (with `dry_run` first) starts one
+in the background, `experiment_status` and `experiment_compare` follow and compare it, and `experiment_export`
+writes the run exports and returns the acadus-kb command that records one result citing every run.
+
+`run`, `cancel`, `experiment_run`, and `experiment_cancel` start and stop work on a machine.
+Confirm with the person before calling any of them, and name the producer or experiment, the target, and the
+parameters. Every result has a `status`: `success`, `failure` with a `reason`, or `no-op`. A failed tool call returns that JSON; it does not raise."""
 
 MAX_LOG_LIMIT = 200_000
 
@@ -154,6 +159,57 @@ def export(ctx, run: RunArg) -> dict:
     return call_cli(ctx, cli.cmd_export, run=run)
 
 
+ExperimentArg = Annotated[str, Field(description="An experiment id: the name of its file in `.acadus/experiments/` without `.yaml`.")]
+
+
+@tool("List the experiment files in `.acadus/experiments/` with their producer, planned runs, problems, and state.")
+def experiment_list(ctx) -> dict:
+    return call_cli(ctx, cli.cmd_experiment_list)
+
+
+@tool("Expand an experiment (a sweep of one producer over parameters and seeds) into runs and start it in a background "
+      "process; returns at once, and the sweep goes on without this server (follow it with `experiment_status`). Runs already "
+      "finished at this commit are skipped unless `rerun`. With `dry_run` it only lists what would run. This starts many "
+      "runs on a machine, so confirm with the person first: name the experiment, the target, and how many runs it plans "
+      "(a dry run tells).", writes=True)
+def experiment_run(ctx, experiment: ExperimentArg,
+                   target: Annotated[str | None, Field(description="The target. Default: the experiment's, then the producer's, then the configured default.")] = None,
+                   dry_run: Annotated[bool, Field(description="List the planned runs and start nothing.")] = False,
+                   rerun: Annotated[bool, Field(description="Run every planned run again, also those finished at this commit.")] = False) -> dict:
+    return call_cli(ctx, cli.cmd_experiment_run, experiment=experiment, target=target, dry_run=dry_run, rerun=rerun, detach=True)
+
+
+@tool("The state of an experiment: counts of planned, pending, running, finished, failed, and cancelled runs, whether its "
+      "driver is alive, why it stopped, and each planned run with its run id. Finalizes runs whose job ended.")
+def experiment_status(ctx, experiment: ExperimentArg) -> dict:
+    return call_cli(ctx, cli.cmd_experiment_status, experiment=experiment)
+
+
+@tool("Start no more runs of an experiment and cancel those in progress. This stops work on a machine, so confirm with the "
+      "person first.", writes=True)
+def experiment_cancel(ctx, experiment: ExperimentArg) -> dict:
+    return call_cli(ctx, cli.cmd_experiment_cancel, experiment=experiment)
+
+
+@tool("Compare the configurations of an experiment: per configuration and value artifact the mean, sample standard deviation "
+      "(null for one run), min, max, and count of finished runs, and the counts of failed and cancelled runs.")
+def experiment_compare(ctx, experiment: ExperimentArg,
+                       metrics: Annotated[list[str] | None, Field(description="Value artifact ids of the producer. Default: all.")] = None) -> dict:
+    return call_cli(ctx, cli.cmd_experiment_compare, experiment=experiment, metric=metrics, format="json")
+
+
+@tool("Write `.acadus/experiments/<id>/aggregate.json` (and its run record) and one acadus-run export per finished run into "
+      "`.acadus/exports/<id>/`, with a bundle manifest, and return the exact `acadus-kb ideation result add` command that "
+      "records one result citing every run. The person writes the outcome and statement, so pass them only when they gave them.",
+      writes=True)
+def experiment_export(ctx, experiment: ExperimentArg,
+                      outcome: Annotated[str | None, Field(description="supports, contradicts, mixed, or inconclusive, as the person judged.")] = None,
+                      statement: Annotated[str | None, Field(description="What the result shows, in the person's words.")] = None,
+                      allow_incomplete: Annotated[bool, Field(description="Export the finished runs although some planned runs did not finish.")] = False) -> dict:
+    return call_cli(ctx, cli.cmd_experiment_export, experiment=experiment, outcome=outcome, statement=statement, out=None,
+                    run_format="acadus-run/1", allow_incomplete=allow_incomplete)
+
+
 def _load_server_class():
     try:
         from mcp.server.mcpserver import MCPServer
@@ -187,7 +243,7 @@ def build_server(root: Path):
     ctx = Ctx(Path(root))
     for t in REGISTRY.values():
         server.tool(description=t.description,
-                    annotations=ToolAnnotations(readOnlyHint=not t.writes, destructiveHint=t.name == "cancel"))(_wrap(t, ctx))
+                    annotations=ToolAnnotations(readOnlyHint=not t.writes, destructiveHint=t.name in ("cancel", "experiment_cancel")))(_wrap(t, ctx))
     return server
 
 

@@ -142,6 +142,7 @@ before it checks the environment and holds it until the run reaches a final stat
 - `--no-wait-lock` fails at once with the code `lock-held` and the holder's run id.
 - `--detach` never waits: it returns a failure with `lock-held`, since it must return at once.
 - Different producers do not block each other.
+- A sweep of an [experiment](experiments.md#concurrent-runs) with `concurrency` above 1 starts its runs without the lock, on a target that gives each run its own code directory.
 
 A lock is stale, and the next run takes it over, when the run that holds it has ended (finalizing that run as a side effect), when its job is lost, or when
 the process that took it died before submitting a job (that run is recorded as `failed` with an explanation

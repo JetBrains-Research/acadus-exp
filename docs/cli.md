@@ -264,6 +264,39 @@ status is `failure`, with a `reason`, and the exit code 1 when a check failed. E
 | `docker` or `podman`, `daemon`, `image`, `gpus`, `mounts` | for a container: the binary, the daemon (`docker info`) or a working rootless podman, the image present or known to the registry (a warning when it cannot tell, a failure with `pull: never`), GPU support when `gpus` is set (a warning, never a failure), and the mount sources (a warning) |
 | `uv`, `project`, `lock` | for `uv`: `uv` runs, the project folder and `pyproject.toml` exist, `uv.lock` exists (a warning without it, a failure with `frozen: true`) |
 
+## experiment
+
+```sh
+acadus-exp experiment run ID [--target NAME] [--dry-run] [--detach] [--rerun]
+acadus-exp experiment status ID
+acadus-exp experiment cancel ID
+acadus-exp experiment list
+acadus-exp experiment compare ID [--metric ARTIFACT]... [--format json|table]
+acadus-exp experiment aggregate ID [--metric ARTIFACT]...
+acadus-exp experiment export ID [--outcome OUTCOME] [--statement TEXT] [--out DIR]
+                                [--run-format acadus-run/1|acadus-run/2] [--allow-incomplete]
+```
+
+An experiment is a sweep of one producer over parameters and seeds, declared in
+`.acadus/experiments/ID.yaml`. [Experiments](experiments.md) specifies the file, the order of the planned runs,
+resume, the budget, concurrent runs, the aggregate, and the export. The JSON of each command:
+
+| Command | JSON line |
+|---|---|
+| `run` | the fields of `status` below after the invocation ended, `warnings`, and `status` `success` when every planned run finished or the budget of runs stopped the invocation with no failure, else `failure` with a `reason`. After `--detach`: `detached: true` and `pid`, with the driver's first state. With `--dry-run`: `dry_run: true`, `configurations`, `runs` (each with `index`, `configuration`, `params`, `seed`, `action`: `run`, `skip`, or `deferred`), `to_run`, `skipped`, `deferred` |
+| `status` | `experiment_id`, `producer`, `state` (`not-started`, `running`, `complete`, `incomplete`), `driver` (`alive`, `pid`), `stopped`, `target`, `commit`, `concurrency`, `budget`, `tests`, `started_at`, `ended_at`, `started_runs`, `counts` (`planned`, `pending`, `queued`, `running`, `finished`, `failed`, `cancelled`, `lost`), `runs` (a list of `index`, `configuration`, `params`, `seed`, `run_id`, `state`, `reused`, and `error` for a run that did not start), `warnings` |
+| `cancel` | the fields of `status` after the stop, and `cancelled` (`status` is `no-op` when nothing was in progress or pending) |
+| `list` | `experiments`: for each file `id`, `path`, `valid`, `problems`, and when readable `producer`, `target`, `concurrency`, `budget`, `tests`, `description`, `planned`, plus `state`, `counts`, and `stopped` |
+| `compare` | `experiment_id`, `producer`, `commit`, `tests`, `metrics`, `configurations` (each with `index`, `id`, `key`, `params`, `runs`, `run_ids`, and `metrics` of `n`, `mean`, `std`, `min`, `max`, `run_ids`), `warnings`, and `table` with `--format table` |
+| `aggregate` | `aggregate` (the path), `record` (the path of the pseudo-producer's record), `run_id`, `producer_id`, `reused`, `runs`, `configurations` |
+| `export` | `bundle`, `directory`, `runs`, `excluded`, `total_bytes`, `run_format`, `aggregate`, `files`, `command`, `argv`, `warnings` |
+
+`--detach` starts the driver as a background process. Failures have a `code`: `experiment-not-found`,
+`experiment-not-run`, `invalid-experiment` (with `problems`), `concurrency-needs-isolation`,
+`experiment-busy`, `experiment-incomplete`, `unknown-metric`, `nothing-to-aggregate`, `nothing-to-export`,
+`too-many-runs`, `bundle-too-large`, `driver-failed`, and the codes of `run` (`unknown-target`,
+`invalid-target`, and so on).
+
 ## serve mcp
 
 ```sh
