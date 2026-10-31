@@ -4,7 +4,7 @@
 </p>
 <p align="center">
   <a href="https://github.com/JetBrains-Research/acadus-exp/actions/workflows/ci.yml"><img src="https://github.com/JetBrains-Research/acadus-exp/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="docs/getting-started.md"><img src="https://img.shields.io/badge/docs-online-ff5a32?labelColor=121211" alt="Documentation"></a>
+  <a href="https://friendly-adventure-nkvjo1w.pages.github.io/"><img src="https://img.shields.io/badge/docs-online-ff5a32?labelColor=121211" alt="Documentation"></a>
   <img src="https://img.shields.io/badge/python-3.12%20%7C%203.13-3776AB?logo=python&logoColor=white&labelColor=121211" alt="Python 3.12 | 3.13">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-efece4?labelColor=121211" alt="MIT license"></a>
 </p>
