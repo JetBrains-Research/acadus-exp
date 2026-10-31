@@ -47,6 +47,18 @@ def _writable_dir(path: Path) -> str | None:
     return None
 
 
+def _scheduler_checks(backend) -> list[dict]:
+    """What the scheduler checks about itself (`slurm`: the commands, the partition, the account, the time limit, the GPUs)."""
+    from .interfaces import AcadusExpPluginError
+    checker = getattr(backend.scheduler, "check", None)
+    if checker is None:
+        return []
+    try:
+        return list(checker())
+    except AcadusExpPluginError as e:
+        return [_check("scheduler", "failed", str(e))]
+
+
 def _check_remote(root: Path, target: Target, reg, so_far: list[dict]) -> list[dict]:
     """The checks against a remote host: connection, helper interpreter, rsync, git, work directory, data, environment."""
     from . import codeship
@@ -113,6 +125,7 @@ def _check_remote(root: Path, target: Target, reg, so_far: list[dict]) -> list[d
         else:
             backend.code_dir = backend.env.code_dir = workdir
             out.append(_check("code-dir", "warning", "no earlier run to look at, so settings relative to the code directory (a venv path, a uv project) are checked against the work directory"))
+    out.extend(_scheduler_checks(backend))
     checker = getattr(backend.env, "check", None)
     if checker is not None:
         try:
@@ -156,6 +169,7 @@ def check_target(root: Path, entry: TargetEntry, reg) -> list[dict]:
         except ExpError as e:
             out.append(_check("environment", "failed", str(e)))
             return out
+        out.extend(_scheduler_checks(backend))
         checker = getattr(backend.env, "check", None)
         if checker is not None:
             out.extend(checker())

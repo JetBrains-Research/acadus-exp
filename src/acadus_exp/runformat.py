@@ -143,6 +143,7 @@ class RunRecord:
     patch_hash: str | None = None
     started_at: str | None = None
     ended_at: str | None = None
+    scheduler_state: str | None = None
     extra: dict = field(default_factory=dict, repr=False)
     read_version: int = field(default=2, repr=False, compare=False)
 
@@ -221,7 +222,7 @@ class RunRecord:
         d["tests"] = [dict(t) for t in self.tests]
         d["fingerprint_version"] = self.fingerprint_version
         for name in ("target", "job_id", "command", "cwd", "host_name", "params", "seed", "experiment_id",
-                     "environment_identity", "stdout_hash", "stderr_hash", "patch_hash", "started_at", "ended_at"):
+                     "environment_identity", "stdout_hash", "stderr_hash", "patch_hash", "started_at", "ended_at", "scheduler_state"):
             if getattr(self, name) is not None:
                 d[name] = getattr(self, name)
         for k, v in self.extra.items():

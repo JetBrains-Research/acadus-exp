@@ -205,7 +205,13 @@ With `RUN`: finalizes the run if its job has ended, then prints `{"status": "suc
 Without it: looks at every run that has a job file (running, queued, or lost), finalizes those that
 ended, and prints `{"status": "success", "runs": [summary, ...], "active": N, "problems": [...],
 "warnings": [...]}`. A run that was finalized by this call is listed with its final state, and it is
-gone from the next call. `active` counts the runs that are `queued` or `running`.
+gone from the next call. `active` counts the runs that are `queued` or `running`. A run whose host cannot
+be reached is listed in `problems` and left as it was (its job keeps running).
+
+For a run in progress, the summary has `scheduler_state` (Slurm's state word, such as `PENDING` or `RUNNING`) and
+`scheduler_detail` (Slurm's reason for a pending job, such as `Priority` or `Resources`). A finished run's summary has
+`scheduler_state` as the record holds it: `COMPLETED`, `TIMEOUT`, `OUT_OF_MEMORY`, `NODE_FAIL`, and so on. With `RUN`, a host that
+cannot be reached is a failure with `code: host-unreachable`, `auth-failed`, or `host-key`, and a `reason` that says the job keeps running.
 
 ## logs
 
@@ -231,12 +237,12 @@ with the current state, and exits 0. See [Running a producer](running.md#cancell
 ## runs
 
 ```sh
-acadus-exp runs [--producer ID] [--state STATE] [--limit N]
+acadus-exp runs [--producer ID] [--state STATE] [--active] [--limit N]
 ```
 
 Finalizes the detached runs that ended, then lists the records of `.acadus/runs/` (version 1 and 2),
 newest first: `{"status": "success", "runs": [summary, ...], "total": N, "skipped": N, "warnings": [...]}`.
-`total` counts the matches before `--limit` (default 50, `0` for all). `skipped` counts files that are not
+`--active` keeps the runs that are `queued` or `running` (the runs in flight, from `.acadus/jobs/`, after finalizing those that ended). `total` counts the matches before `--limit` (default 50, `0` for all). `skipped` counts files that are not
 readable records. A version 1 record has `record_version: 1` and `runner: "built-in"`.
 
 ## targets check
@@ -258,6 +264,9 @@ status is `failure`, with a `reason`, and the exit code 1 when a check failed. E
 | `workdir`, `records` | the run directory and `.acadus/runs/` accept a new file (for an ssh host, `workdir` is created on the host and a file is written and removed there) |
 | `connection`, `helper-python`, `rsync`, `git`, `clone`, `data:PATH`, `code-dir` | for an ssh host, on the host: it answers (a failure carries the code `host-unreachable`, `auth-failed`, or `host-key`); `helper_python` is Python 3.8 or later; `rsync` exists on both sides (a warning: `scp` copies instead); `git` exists (a warning, a failure with `code: clone`); with `code: clone`, the host can read `origin`; each `data` path exists (a warning); a warning that settings relative to the code directory were checked against the work directory since no earlier run exists. See [Remote hosts](remote.md#targets-check) |
 | `git` | `git` is on `PATH` (a warning when not) |
+| `sbatch`, `squeue`, `scancel`, `sacct`, `partition`, `time`, `gpus`, `account` | for a `slurm` scheduler: the commands are found on the host (`sacct` is a warning), the partition is in `sinfo`, `time` is within its limit, `gpus` finds a gpu gres, and `account` is one of the user's. See [Remote hosts](remote.md#targets-check) |
+| `apptainer`, `cache`, `image`, `gpus`, `mounts` | for `apptainer`: the program and version, a writable cache folder, the image (digest, or file) with a trivial `apptainer exec` that shows user namespaces work, `nvidia-smi` with `nv`, and the mount sources |
+| `module-system`, `module:NAME` | for `modules`: Lmod or Environment Modules is found and its init file, and each module loads. The inner environment's checks follow |
 | `interpreter` | for `bare`: the interpreter runs and its version |
 | `environment`, `requirements` | for `venv`: the folder, its `bin/python`, and the requirements file |
 | `conda`, `environment`, `python` | for `conda`: the tool is found and runs (`conda`, `mamba`, or `micromamba`), the named environment or the prefix exists, and Python runs in it |
@@ -284,7 +293,7 @@ resume, the budget, concurrent runs, the aggregate, and the export. The JSON of 
 | Command | JSON line |
 |---|---|
 | `run` | the fields of `status` below after the invocation ended, `warnings`, and `status` `success` when every planned run finished or the budget of runs stopped the invocation with no failure, else `failure` with a `reason`. After `--detach`: `detached: true` and `pid`, with the driver's first state. With `--dry-run`: `dry_run: true`, `configurations`, `runs` (each with `index`, `configuration`, `params`, `seed`, `action`: `run`, `skip`, or `deferred`), `to_run`, `skipped`, `deferred` |
-| `status` | `experiment_id`, `producer`, `state` (`not-started`, `running`, `complete`, `incomplete`), `driver` (`alive`, `pid`), `stopped`, `target`, `commit`, `concurrency`, `budget`, `tests`, `started_at`, `ended_at`, `started_runs`, `counts` (`planned`, `pending`, `queued`, `running`, `finished`, `failed`, `cancelled`, `lost`), `runs` (a list of `index`, `configuration`, `params`, `seed`, `run_id`, `state`, `reused`, and `error` for a run that did not start), `warnings` |
+| `status` | `experiment_id`, `producer`, `state` (`not-started`, `running`, `complete`, `incomplete`), `driver` (`alive`, `pid`), `stopped`, `target`, `commit`, `concurrency`, `budget`, `tests`, `started_at`, `ended_at`, `started_runs`, `counts` (`planned`, `pending`, `queued`, `running`, `finished`, `failed`, `cancelled`, `lost`), `runs` (a list of `index`, `configuration`, `params`, `seed`, `run_id`, `state`, `reused`, and `error` for a run that did not start; on a `slurm` target also `job_id` as `ARRAY_TASK`, `scheduler_state`, and `scheduler_detail` for a queued task), `warnings` |
 | `cancel` | the fields of `status` after the stop, and `cancelled` (`status` is `no-op` when nothing was in progress or pending) |
 | `list` | `experiments`: for each file `id`, `path`, `valid`, `problems`, and when readable `producer`, `target`, `concurrency`, `budget`, `tests`, `description`, `planned`, plus `state`, `counts`, and `stopped` |
 | `compare` | `experiment_id`, `producer`, `commit`, `tests`, `metrics`, `configurations` (each with `index`, `id`, `key`, `params`, `runs`, `run_ids`, and `metrics` of `n`, `mean`, `std`, `min`, `max`, `run_ids`), `warnings`, and `table` with `--format table` |

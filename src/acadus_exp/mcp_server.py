@@ -26,8 +26,8 @@ acadus-exp: runs a research project's experiments and records every run as prove
 
 A project has a manifest (`.acadus/manifest.yaml`) that declares producers, each a script or command
 with parameters and the artifacts it writes, and a compute configuration (`.acadus/compute.yaml`)
-that names targets: where a producer runs (this machine or an ssh host), how it starts (direct), and
-inside what (bare, venv, uv, conda, docker, podman). The project is fixed when this server starts.
+that names targets: where a producer runs (this machine or an ssh host), how it starts (direct or slurm), and
+inside what (bare, venv, uv, conda, modules, docker, podman, apptainer). The project is fixed when this server starts.
 
 Start with `doctor` and `manifest_check`, then `targets_list` and `targets_check` before a first run
 on a target. `run` starts a producer and returns its run id at once; the run goes on without this
@@ -150,8 +150,9 @@ def cancel(ctx, run: RunArg) -> dict:
 @tool("List run records in `.acadus/runs/`, newest first, with state, exit code, hashes, and target.")
 def runs(ctx, producer: Annotated[str | None, Field(description="Only this producer's runs.")] = None,
          state: Annotated[str | None, Field(description="Only runs in this state: queued, running, finished, failed, cancelled, or lost.")] = None,
-         limit: Annotated[int, Field(ge=0, description="At most this many runs; 0 for all.")] = 50) -> dict:
-    return call_cli(ctx, cli.cmd_runs, producer=producer, state=state, limit=limit)
+         limit: Annotated[int, Field(ge=0, description="At most this many runs; 0 for all.")] = 50,
+         active: Annotated[bool, Field(description="Only runs in progress (queued or running).")] = False) -> dict:
+    return call_cli(ctx, cli.cmd_runs, producer=producer, state=state, limit=limit, active=active)
 
 
 @tool("Write the acadus-run/2 export of a finished run into `.acadus/exports/` and return its path.", writes=True)

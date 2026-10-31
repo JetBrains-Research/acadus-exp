@@ -167,7 +167,7 @@ def test_targets_check_warnings_from_the_static_checks(exp, capsys):
     code, out = run_cli(capsys, "targets", "check")
     c = out["checks"]
     assert any(x["check"] == "config" and x["status"] == "warning" and "sbatch" in x["message"] for x in c)
-    assert any(x["check"] == "scheduler" and x["status"] == "failed" for x in c) and code == 1
+    assert any(x["check"] == "sbatch" and x["status"] == "failed" for x in c) and code == 1
 
 
 def test_targets_check_unwritable_workdir(exp, capsys, tmp_path):

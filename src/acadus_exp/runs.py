@@ -179,8 +179,10 @@ def identity_record(kind: str, ident: Mapping[str, str | None]) -> dict:
     pairs = {"python": ident.get("interpreter_version") or "unknown"}
     if ident.get("lockfile_hash"):
         pairs["lock"] = ident["lockfile_hash"]
+    if kind == "modules":
+        pairs["modules"] = str(ident.get("modules") or "none")
     out = {"kind": kind, "identity": fingerprint.identity_string(pairs)}
-    details = {k: v for k, v in ident.items() if k not in ("interpreter_version", "lockfile_hash") and v}
+    details = {k: v for k, v in ident.items() if k not in ("interpreter_version", "lockfile_hash", "modules") and v}
     if not ident.get("interpreter_version") and "problem" not in details:
         details["problem"] = "the Python version could not be determined"
     if details:
@@ -213,6 +215,15 @@ def summary(record: runformat.RunRecord, root: Path | None = None) -> dict:
         value = getattr(record, name)
         if value not in (None, {}):
             out[name] = value
+    if record.scheduler_state:
+        out["scheduler_state"] = record.scheduler_state
+    if root is not None and record.state in ACTIVE:
+        job = runstore.load_job(root, record.run_id) or {}
+        seen = job.get("last_status") or {}
+        if seen.get("state"):
+            out["scheduler_state"] = seen["state"]
+        if seen.get("detail"):
+            out["scheduler_detail"] = seen["detail"]
     out["timed_out"] = record.timed_out
     out["cancelled"] = record.cancelled
     out["outputs_hash"] = dict(record.outputs_hash)
@@ -302,15 +313,86 @@ def _lock_is_stale(root: Path, producer_id: str, info: dict, reg) -> bool:
     return rec.state not in ACTIVE
 
 
+@dataclass
+class PreparedJob:
+    """A run that is ready except for its submission: its record is `queued` and its job file has no handle yet."""
+
+    run_id: str
+    record: runformat.RunRecord
+    job: dict
+    spec: JobSpec
+    backend: Backend
+
+
+class ArrayBatch:
+    """Collects the runs that `start_run(..., batch=)` prepares, for one `submit_batch` call (one job array)."""
+
+    def __init__(self) -> None:
+        self.jobs: list[PreparedJob] = []
+
+
+def submit_batch(root: Path, batch: ArrayBatch, *, concurrency: int | None = None) -> list[JobHandle]:
+    """Submits the prepared runs as one job array and records each run's handle. Raises `ExpError` (`submit-failed`, `not-available`
+    for a scheduler without arrays) after failing every run of the batch."""
+    root = Path(root)
+    if not batch.jobs:
+        return []
+    scheduler = batch.jobs[0].backend.scheduler
+    try:
+        submit = getattr(scheduler, "submit_array", None)
+        if submit is None:
+            raise ExpError(f"the {batch.jobs[0].backend.target.scheduler.kind} scheduler cannot submit job arrays", code="not-available")
+        handles = submit([j.spec for j in batch.jobs], concurrency=concurrency)
+    except (JobError, AcadusExpPluginError, ExpError) as e:
+        reason = str(e) if isinstance(e, ExpError) else f"the job array did not start: {e}"
+        for j in batch.jobs:
+            _fail_unstarted(root, j.run_id, reason)
+        if isinstance(e, ExpError):
+            raise
+        raise ExpError(reason, code="submit-failed") from e
+    now_ms = int(_now().timestamp() * 1000)
+    for j, handle in zip(batch.jobs, handles, strict=True):
+        j.job["handle"] = handle.to_dict()
+        j.job["started_ms"] = now_ms
+        runstore.save_job(root, j.run_id, j.job)
+        j.record.job_id = handle.job_id
+        runstore.save_run(root, j.record)
+    batch.jobs = []
+    return list(handles)
+
+
+def cancel_arrays(root: Path, run_ids: list[str], reg) -> None:
+    """Cancels, with one request each, the job arrays that these runs belong to (the runs of other kinds are left to `cancel_run`)."""
+    root = Path(root)
+    groups: dict[str, list[JobHandle]] = {}
+    backends: dict[str, Backend] = {}
+    for run_id in run_ids:
+        job = runstore.load_job(root, run_id)
+        if job is None or not job.get("handle"):
+            continue
+        handle = JobHandle.from_dict(job["handle"])
+        array = handle.data.get("array_job")
+        if array:
+            groups.setdefault(array, []).append(handle)
+            backends.setdefault(array, _backend_for(job, reg, root))
+            job["cancel_requested_at"] = job.get("cancel_requested_at") or runformat.iso()
+            runstore.save_job(root, run_id, job)
+    for array, handles in groups.items():
+        backends[array].scheduler.cancel_array(handles)
+
+
 def start_run(root: Path, producer_id: str, *, reg, manifest, cfg: ComputeConfig, target_name: str | None = None,
               overrides: Mapping[str, Any] | None = None, seed: int | None = None, timeout: float | None = None,
               wait_lock: bool = True, progress: Callable[[str], None] = lambda m: None,
               sleep: Callable[[float], None] = time.sleep, experiment_id: str | None = None,
-              tests: list[dict] | None = None, parallel: bool = False) -> Started:
+              tests: list[dict] | None = None, parallel: bool = False, batch: ArrayBatch | None = None) -> Started:
     """Starts a run. `experiment_id` and `tests` (when not None) replace the record's fields of those names.
     `parallel` skips the producer's lock; the caller guarantees that runs do not share a working directory
-    (see `docs/experiments.md`)."""
+    (see `docs/experiments.md`). With `batch`, the run is prepared (code shipped, record `queued`, job file written) and
+    not submitted: `submit_batch` submits everything the batch collected as one job array. A batch run skips the lock."""
     root = Path(root)
+    if batch is not None:
+        parallel = True
     producer = manifest.producer(producer_id)
     if producer is None:
         known = ", ".join(p.id for p in manifest.producers) or "none"
@@ -463,6 +545,10 @@ def start_run(root: Path, producer_id: str, *, reg, manifest, cfg: ComputeConfig
         runstore.save_job(root, run_id, job)
         spec = JobSpec(job_command, run_dir, run_id, (*target.setup, *wrapped.prelude), backend.code_dir,
                        tuple((a.id, a.path) for a in producer.artifacts), timeout)
+        if batch is not None:
+            batch.jobs.append(PreparedJob(run_id, record, job, spec, backend))
+            submitted = True  # from here the batch owns the run: `submit_batch` submits it or fails it
+            return Started(record, warnings)
         try:
             handle = backend.scheduler.submit(spec)
         except (JobError, AcadusExpPluginError) as e:
@@ -474,6 +560,12 @@ def start_run(root: Path, producer_id: str, *, reg, manifest, cfg: ComputeConfig
 
         started_at, started_ms = None, None
         reader = getattr(backend.scheduler, "read_status", None)
+        if getattr(backend.scheduler, "queues", False):
+            # A queue can hold the job for hours: the record stays `queued` until the scheduler says it runs.
+            job["started_ms"] = int(_now().timestamp() * 1000)
+            runstore.save_job(root, run_id, job)
+            runstore.save_run(root, record)
+            return Started(record, warnings)
         for _ in range(60):
             data = reader(run_dir) if reader else None
             if data and (data.get("started_at") or data.get("started_at_ms")):
@@ -557,6 +649,10 @@ def reconcile(root: Path, run_id: str, reg, warnings: list[str] | None = None) -
         handle = JobHandle.from_dict(job["handle"])
         st = backend.scheduler.status(handle)
         data = backend.scheduler.read_status(handle.run_dir) if hasattr(backend.scheduler, "read_status") else None
+        seen = {"state": st.scheduler_state, "detail": st.detail}
+        if st.state in (JobState.QUEUED, JobState.RUNNING) and job.get("last_status") != seen:
+            job["last_status"] = seen  # what `status` shows for a run in progress: Slurm's state and a queued job's reason
+            runstore.save_job(root, run_id, job)
         if st.state in (JobState.QUEUED, JobState.RUNNING):
             if rec.state == "lost":
                 return rec
@@ -580,18 +676,22 @@ def _finalize(root: Path, rec: runformat.RunRecord, job: dict, backend: Backend,
     state = st.state.value
     if st.state is JobState.LOST:  # the helper was killed after a cancel request: the request is the outcome
         state = "cancelled"
-    if rec.state == "queued":
-        rec.transition("running", at=data.get("started_at"))
+    if rec.state == "queued" and (data.get("started_at") or state == "finished"):
+        rec.transition("running", at=data.get("started_at"))  # a job the scheduler stopped before it started goes from queued to its end state
     changes: dict[str, Any] = {}
     if data.get("exit_code") is not None:
         changes["exit_code"] = data["exit_code"]
     if data.get("duration_ms") is not None and state != "lost":
         changes["duration_ms"] = data["duration_ms"]
-    changes["timed_out"] = bool(data.get("timed_out"))
+    changes["timed_out"] = bool(data.get("timed_out")) or bool(st.timed_out)
+    if st.scheduler_state:
+        changes["scheduler_state"] = st.scheduler_state
+    if st.exit_code is not None and data.get("exit_code") is None and state != "finished":
+        changes["exit_code"] = st.exit_code
     for key in ("stdout_hash", "stderr_hash"):
         if data.get(key):
             changes[key] = data[key]
-    if state == "failed" and data.get("exit_code") in (None, 0) and not changes["timed_out"]:
+    if state == "failed" and changes.get("exit_code") in (None, 0) and not changes["timed_out"]:
         changes.pop("exit_code", None)
     if state == "cancelled":
         changes["timed_out"] = False
@@ -743,17 +843,50 @@ def _fingerprint_into(root: Path, rec: runformat.RunRecord, job: dict, data: dic
 
 # Waiting and cancelling --------------------------------------------------------------------
 
-def wait_run(root: Path, run_id: str, reg, *, sleep: Callable[[float], None] = time.sleep) -> runformat.RunRecord:
-    """Polls until the run is no longer queued or running, and returns its final record."""
+def _scheduler_kind(rec: runformat.RunRecord) -> str:
+    return ((rec.target or {}).get("scheduler") or {}).get("kind") or "direct"
+
+
+RECONNECT_PATIENCE = 600.0  # seconds a waiting `run` keeps trying to reach a host whose connection dropped
+
+
+def wait_run(root: Path, run_id: str, reg, *, sleep: Callable[[float], None] = time.sleep,
+             patience: float = RECONNECT_PATIENCE, clock: Callable[[], float] = time.monotonic) -> runformat.RunRecord:
+    """Polls until the run is no longer queued or running, and returns its final record.
+
+    A connection to the host that drops while the job runs is retried (with growing pauses) for `patience` seconds; the
+    job itself is not affected. After that the failure is raised, and `status` picks the run up later."""
     delay = 0.1
+    down_since: float | None = None
     while True:
-        rec = reconcile(root, run_id, reg)
+        try:
+            rec = reconcile(root, run_id, reg)
+            down_since = None
+        except (HostError, JobError, ExpError) as e:
+            if not is_connection_problem(e):
+                raise
+            now = clock()
+            down_since = now if down_since is None else down_since
+            if now - down_since > patience:
+                raise ExpError(f"lost the connection to the host while run {run_id} was in progress and could not restore it within {patience:g} s ({e}); "
+                               f"the job keeps running there, and `acadus-exp status {run_id}` finalizes it later", code=getattr(e, "code", None) or "host-unreachable") from e
+            sleep(min(30.0, 2.0 * max(1.0, now - down_since) ** 0.5))
+            continue
         if rec is None:
             raise ExpError(f"run '{run_id}' has no record", code="run-not-found")
         if rec.state not in ACTIVE:
             return rec
         sleep(delay)
-        delay = min(delay * 1.5, 0.5)
+        delay = min(delay * 1.5, 3.0 if _scheduler_kind(rec) == "slurm" else 0.5)
+
+
+def is_connection_problem(e: BaseException) -> bool:
+    """True when `e` says the host could not be reached (the job is unaffected), as opposed to a fault of the run itself."""
+    if isinstance(e, HostError):
+        return True
+    if isinstance(e, JobError):
+        return isinstance(e.__cause__, HostError)
+    return isinstance(e, ExpError) and (e.extra.get("code") in ("host-unreachable", "auth-failed", "host-key") if hasattr(e, "extra") else False)
 
 
 @dataclass

@@ -453,7 +453,7 @@ def _parse_scheduler(raw: Any, iss: _Issues, kinds: Mapping[str, tuple[str, ...]
         return SchedulerSpec("direct")
     if kind != "slurm":
         return SchedulerSpec(kind, rest)
-    allowed = ("partition", "account", "qos", "time", "nodes", "gpus", "cpus", "mem", "extra")
+    allowed = ("partition", "account", "qos", "time", "nodes", "gpus", "cpus", "mem", "extra", "gpu_flag", "bin_dir", "ntasks", "mem_per_cpu")
     _check_keys(raw, ("kind", *allowed), "scheduler", iss)
     options: dict[str, Any] = {}
     for key in ("partition", "account", "qos"):
@@ -470,7 +470,7 @@ def _parse_scheduler(raw: Any, iss: _Issues, kinds: Mapping[str, tuple[str, ...]
             iss.err("scheduler.time", f"{t!r} is not a Slurm time (use M, M:S, H:M:S, D-H, D-H:M, or D-H:M:S)")
         else:
             options["time"] = t
-    for key in ("nodes", "cpus"):
+    for key in ("nodes", "cpus", "ntasks"):
         if key in rest:
             v = rest[key]
             if not _is_int(v) or v < 1:
@@ -493,9 +493,30 @@ def _parse_scheduler(raw: Any, iss: _Issues, kinds: Mapping[str, tuple[str, ...]
             options["mem"] = v
         else:
             iss.err("scheduler.mem", f"{v!r} must be a size such as 32G (a bare number is megabytes)")
+    if "mem_per_cpu" in rest:
+        v = rest["mem_per_cpu"]
+        if _is_int(v) and v > 0:
+            options["mem_per_cpu"] = str(v)
+        elif isinstance(v, str) and _SLURM_MEM.fullmatch(v):
+            options["mem_per_cpu"] = v
+        else:
+            iss.err("scheduler.mem_per_cpu", f"{v!r} must be a size such as 4G (a bare number is megabytes)")
+        if "mem" in rest:
+            iss.err("scheduler", "'mem' and 'mem_per_cpu' cannot both be set (Slurm takes one of them)")
     extra = _str_list(rest, "extra", "scheduler", iss)
     if extra is not None:
+        for i, item in enumerate(extra):
+            if "\n" in item or "\r" in item:
+                iss.err(f"scheduler.extra[{i}]", "must be one directive without a line break")
         options["extra"] = tuple(extra)
+    if "gpu_flag" in rest:
+        if rest["gpu_flag"] in ("gres", "gpus"):
+            options["gpu_flag"] = rest["gpu_flag"]
+        else:
+            iss.err("scheduler.gpu_flag", "must be gres (--gres=gpu:N, the default) or gpus (--gpus=N)")
+    bin_dir = _str(rest, "bin_dir", "scheduler", iss, ex)
+    if bin_dir:
+        options["bin_dir"] = bin_dir
     return SchedulerSpec("slurm", options)
 
 
@@ -601,7 +622,10 @@ def _parse_env(raw: Any, iss: _Issues, kinds: Mapping[str, tuple[str, ...]], ex:
             o["exe"] = exe
         return done()
     if kind == "modules":
-        _check_keys(raw, ("kind", "load", "purge", "inner"), where, iss)
+        _check_keys(raw, ("kind", "load", "purge", "inner", "init"), where, iss)
+        init = _str(rest, "init", where, iss, ex)
+        if init:
+            o["init"] = init
         load = _str_list(rest, "load", where, iss)
         if not load:
             iss.err(f"{where}.load", "is required: a non-empty list of module names")
@@ -649,7 +673,10 @@ def _parse_env(raw: Any, iss: _Issues, kinds: Mapping[str, tuple[str, ...]], ex:
     if kind == "apptainer":
         if inner:
             iss.err(where, "'apptainer' cannot nest inside modules")
-        _check_keys(raw, ("kind", "image", "mounts", "nv", "gpus", "cache", "extra_args"), where, iss)
+        _check_keys(raw, ("kind", "image", "mounts", "nv", "gpus", "cache", "extra_args", "exe"), where, iss)
+        exe = _str(rest, "exe", where, iss, ex)
+        if exe:
+            o["exe"] = exe
         image = _str(rest, "image", where, iss, ex, required=True)
         if image:
             if re.search(r"\s", image):

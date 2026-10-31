@@ -291,6 +291,14 @@ def refresh(root: Path, reg, state: dict, producer: Producer | None, *, capture:
         if rec.state != item["state"]:
             item["state"] = rec.state
             changed = True
+        seen = {"job_id": rec.job_id, "scheduler_state": rec.scheduler_state, "scheduler_detail": None} if runs._scheduler_kind(rec) != "direct" else {}
+        if seen and rec.state in ACTIVE:  # a queued or running job: what the scheduler last said (Slurm's state and a pending job's reason)
+            live = (runstore.load_job(root, run_id) or {}).get("last_status") or {}
+            seen["scheduler_state"], seen["scheduler_detail"] = live.get("state") or seen["scheduler_state"], live.get("detail")
+        for key, value in seen.items():
+            if value != item.get(key) and (value is not None or key in item):
+                item[key] = value
+                changed = True
         if capture and producer is not None and rec.state == "finished" and not item.get("values"):
             values = capture_values(root, rec, producer)
             if values:
@@ -304,6 +312,10 @@ def _active(items: list[dict]) -> list[dict]:
 
 
 def _cancel_active(root: Path, reg, state: dict, warnings: list[str], hurry: Callable[[], bool] = lambda: False) -> None:
+    try:
+        runs.cancel_arrays(root, [i["run_id"] for i in _active(state["items"])], reg)  # one request per job array, before the runs are finalized one by one
+    except (ExpError, JobError, AcadusExpPluginError) as e:
+        warnings.append(f"cancelling the job array: {e}")
     for item in _active(state["items"]):
         try:
             result = runs.cancel_run(root, item["run_id"], reg, hurry=hurry)
@@ -323,6 +335,38 @@ def submit_one(root: Path, plan: Plan, item: dict, *, reg, manifest: Manifest, c
                           tests=[t.to_dict() for t in exp.tests] or None, parallel=plan.parallel)
 
 
+def uses_arrays(plan: Plan) -> bool:
+    """True when the experiment's runs go to the scheduler as one job array: a `slurm` target and more than one run."""
+    return plan.target.scheduler.kind == "slurm" and len(plan.runs) > 1
+
+
+def submit_array(root: Path, plan: Plan, items: list[dict], *, reg, manifest: Manifest, cfg: ComputeConfig,
+                 progress: Callable[[str], None] = lambda m: None) -> tuple[list[tuple[dict, runs.Started]], list[tuple[dict, ExpError]]]:
+    """The batch variant of `submit_one`: prepares the run of each item (code shipped, record `queued`) and submits them
+    all as one job array (`sbatch --array=...%concurrency`). Returns the items that were submitted with their `Started`, and
+    the items that could not be prepared or submitted with the reason. A scheduler without arrays raises `not-available`."""
+    exp = plan.experiment
+    batch = runs.ArrayBatch()
+    prepared: list[tuple[dict, runs.Started]] = []
+    failed: list[tuple[dict, ExpError]] = []
+    tests = [t.to_dict() for t in exp.tests] or None
+    for item in items:
+        try:
+            res = runs.start_run(root, plan.producer.id, reg=reg, manifest=manifest, cfg=cfg, target_name=plan.target_name, overrides=item["params"],
+                                 seed=item["seed"], wait_lock=False, experiment_id=exp.id, tests=tests, parallel=True, batch=batch, progress=progress)
+        except ExpError as e:
+            failed.append((item, e))
+            continue
+        prepared.append((item, res))
+    if batch.jobs:
+        try:
+            runs.submit_batch(root, batch, concurrency=exp.concurrency)
+        except ExpError as e:
+            failed += [(item, e) for item, _ in prepared]
+            prepared = []
+    return prepared, failed
+
+
 def execute(root: Path, plan: Plan, state: dict, reg, manifest: Manifest, cfg: ComputeConfig, *,
             progress: Callable[[str], None] = lambda m: None, sleep: Callable[[float], None] | None = None,
             poll: float = 0.2, submit: Callable[..., runs.Started] = submit_one) -> list[str]:
@@ -337,6 +381,9 @@ def execute(root: Path, plan: Plan, state: dict, reg, manifest: Manifest, cfg: C
     started = 0
     failures = 0
     began = time.time()
+    array_tried = False
+    if plan.target.scheduler.kind == "slurm":
+        poll = max(poll, 2.0)  # every poll is a few ssh calls
     deadline = began + exp.budget.max_hours * 3600 if exp.budget.max_hours else None
     inv["deadline"] = runformat.iso(_dt(deadline)) if deadline else None
     stopped: str | None = None
@@ -369,6 +416,30 @@ def execute(root: Path, plan: Plan, state: dict, reg, manifest: Manifest, cfg: C
                     stopped = "budget-runs"
                     break
                 sleep(poll)
+                continue
+            if todo is not None and not array_tried and uses_arrays(plan):
+                # One sbatch for every pending run; Slurm holds `concurrency` of them at a time (`%N`).
+                array_tried = True
+                room = exp.budget.max_runs - started
+                batch_items = [i for i in items if i["state"] == "pending"][:room]
+                progress(f"submitting {len(batch_items)} run(s) as one job array (at most {exp.concurrency} at a time)")
+                prepared, failed_items = submit_array(root, plan, batch_items, reg=reg, manifest=manifest, cfg=cfg, progress=progress)
+                for item, res in prepared:
+                    item.update(run_id=res.record.run_id, state=res.record.state)
+                    for w in res.warnings:
+                        if w not in warnings:
+                            warnings.append(w)
+                    progress(f"run {item['index'] + 1}/{len(items)} queued: {res.record.run_id} ({item['configuration']}, seed {item['seed']}, job {res.record.job_id})")
+                for item, err in failed_items:
+                    item["state"], item["error"] = "failed", str(err)
+                    progress(f"run {item['index'] + 1}/{len(items)} did not start: {err}")
+                started += len(prepared)
+                inv["started_runs"] = started
+                if failed_items and not prepared:
+                    stopped = "start-failures"
+                    save()
+                    break
+                save()
                 continue
             if todo is not None and len(active) < exp.concurrency:
                 try:
@@ -440,7 +511,7 @@ def view(root: Path, state: dict, alive_pid: int | None) -> dict:
         "budget": state.get("budget"), "tests": state.get("tests") or [],
         "started_at": inv.get("started_at"), "ended_at": inv.get("ended_at"), "started_runs": inv.get("started_runs", 0),
         "counts": counts(state["items"]),
-        "runs": [{k: v for k, v in item.items() if k in ("index", "configuration", "params", "seed", "run_id", "state", "reused", "error")}
+        "runs": [{k: v for k, v in item.items() if k in ("index", "configuration", "params", "seed", "run_id", "state", "reused", "error", "job_id", "scheduler_state", "scheduler_detail")}
                  for item in state["items"]],
     }
     return out

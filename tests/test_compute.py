@@ -282,6 +282,11 @@ def test_defaults_of_a_bare_local_target():
     ("scheduler: {kind: slurm, mem: lots}", "size such as 32G"),
     ("scheduler: {kind: slurm, partition: 'a b'}", "must not contain spaces"),
     ("scheduler: {kind: slurm, extra: nope}", "list of non-empty strings"),
+    ("scheduler: {kind: slurm, gpu_flag: gpu}", "gres (--gres=gpu:N, the default) or gpus"),
+    ('scheduler: {kind: slurm, extra: ["--a\\n#SBATCH --b"]}', "without a line break"),
+    ("scheduler: {kind: slurm, mem: 1G, mem_per_cpu: 1G}", "cannot both be set"),
+    ("scheduler: {kind: slurm, mem_per_cpu: lots}", "size such as 4G"),
+    ("scheduler: {kind: slurm, ntasks: 0}", "positive integer"),
     ("env: podiman", "unknown environment kind 'podiman'"),
     ("env: {image: x}", "is required (known:"),
     ("env: docker", "image: is required"),
@@ -455,3 +460,21 @@ def test_container_pull_user_and_conda_exe_settings():
     assert "user" not in e.target.env.options
     _, e = one("env: {kind: conda, name: e, tool: micromamba, exe: /opt/mm/bin/micromamba}")
     assert e.target.env.options["exe"] == "/opt/mm/bin/micromamba" and e.target.env.options["tool"] == "micromamba"
+
+
+def test_new_slurm_modules_and_apptainer_settings_are_kept():
+    cfg = cfg_from("""
+        targets:
+          c:
+            host: {ssh: box}
+            workdir: /w
+            scheduler: {kind: slurm, gpus: 1, gpu_flag: gpus, bin_dir: /opt/slurm/bin}
+            env: {kind: modules, load: [py], init: /etc/profile.d/lmod.sh}
+          d:
+            host: {ssh: box}
+            workdir: /w
+            env: {kind: apptainer, image: x.sif, exe: /opt/apptainer/bin/apptainer}
+    """)
+    c, d = cfg.targets["c"].target, cfg.targets["d"].target
+    assert c.scheduler.options["gpu_flag"] == "gpus" and c.scheduler.options["bin_dir"] == "/opt/slurm/bin"
+    assert c.env.options["init"] == "/etc/profile.d/lmod.sh" and d.env.options["exe"] == "/opt/apptainer/bin/apptainer"

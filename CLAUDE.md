@@ -2,7 +2,7 @@
 
 Guidance for agents working in this repository.
 
-acadus-exp is the experiment runner of Acadus: it runs a project's producers locally or on remote machines and records every run as provenance that the Acadus plugin (`../acadus-plugin`, Kotlin) and acadus-kb (`../acadus-kb`, Python, the style reference) read. The plan is `../acadus-plugin/docs/implementation-experimentation-plan.md`. The scaffold, the artifact helper, `doctor`, `emit-manifest`, `export`, the run format (record v2, fingerprint rules, export, host helper), the manifest reader (versions 1 and 2), the compute configuration, the extension interfaces with the registry, the `python` and `command` runners, and the experiments (sweeps, compare, aggregate, export) and the run pipeline (hosts `local` and `ssh`, scheduler `direct`, environments `bare`, `venv`, `uv`, `conda`, `docker`, `podman`, code shipping for remote hosts, and the `run`, `status`, `logs`, `cancel`, `runs`, `targets check` commands) exist so far. Do not document features that do not exist.
+acadus-exp is the experiment runner of Acadus: it runs a project's producers locally or on remote machines and records every run as provenance that the Acadus plugin (`../acadus-plugin`, Kotlin) and acadus-kb (`../acadus-kb`, Python, the style reference) read. The plan is `../acadus-plugin/docs/implementation-experimentation-plan.md`. The scaffold, the artifact helper, `doctor`, `emit-manifest`, `export`, the run format (record v2, fingerprint rules, export, host helper), the manifest reader (versions 1 and 2), the compute configuration, the extension interfaces with the registry, the `python` and `command` runners, and the experiments (sweeps, compare, aggregate, export) and the run pipeline (hosts `local` and `ssh`, schedulers `direct` and `slurm`, environments `bare`, `venv`, `uv`, `conda`, `modules`, `docker`, `podman`, `apptainer`, code shipping for remote hosts, and the `run`, `status`, `logs`, `cancel`, `runs`, `targets check` commands) exist so far. Do not document features that do not exist.
 
 ## Commands
 
@@ -25,8 +25,8 @@ uv lock                                     # after changing dependencies; commi
 - `src/acadus/`: the deprecated import shim. It warns on import and re-exports; keep it free of logic.
 - `docs/` and `README.md` feed `site/build.py`; add a new page to its `PAGES` list.
 - `src/acadus_exp/manifest.py`, `compute.py`, `interfaces.py`, `registry.py`, `runners.py`: see `docs/architecture.md`. The manifest reader mirrors the plugin's v1 parser and messages; do not change a v1 message without checking the plugin.
-- `src/acadus_exp/runs.py`, `runstore.py`, `codeship.py`, `checks.py`, `hosts/`, `schedulers/`, `environments/`: the local run pipeline, see `docs/running.md`. `ExpError` lives in `errors.py`.
-- `src/acadus_exp/experiment.py`, `sweep.py`, `aggregate.py`, `bundle.py`, `experiment_cmds.py`: experiments, see `docs/experiments.md`. `sweep.submit_one` is the seam where a scheduler's job arrays attach. `schema/experiment-1.schema.json` is the experiment file's schema.
+- `src/acadus_exp/runs.py`, `runstore.py`, `codeship.py`, `checks.py`, `hosts/`, `schedulers/`, `environments/`: the run pipeline, see `docs/running.md` and `docs/remote.md` (Slurm, Apptainer, modules). `ExpError` lives in `errors.py`.
+- `src/acadus_exp/experiment.py`, `sweep.py`, `aggregate.py`, `bundle.py`, `experiment_cmds.py`: experiments, see `docs/experiments.md`. `sweep.submit_array` runs an experiment's runs as one Slurm job array (`schedulers/slurm.py`, `runs.ArrayBatch`). `schema/experiment-1.schema.json` is the experiment file's schema.
 - Entry point groups (registered in `pyproject.toml`, and listed in `registry.BUILTINS`): `acadus_exp.runners`, `acadus_exp.hosts`, `acadus_exp.schedulers`, `acadus_exp.environments`, `acadus_exp.trackers`.
 
 ## Conventions

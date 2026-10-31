@@ -38,6 +38,7 @@ BUILTINS: dict[str, dict[str, str]] = {
     },
     "scheduler": {
         "direct": "acadus_exp.schedulers.direct:DirectScheduler",
+        "slurm": "acadus_exp.schedulers.slurm:SlurmScheduler",
     },
     "environment": {
         "bare": "acadus_exp.environments.bare:BareEnvironment",
@@ -46,6 +47,8 @@ BUILTINS: dict[str, dict[str, str]] = {
         "conda": "acadus_exp.environments.conda:CondaEnvironment",
         "docker": "acadus_exp.environments.docker:DockerEnvironment",
         "podman": "acadus_exp.environments.podman:PodmanEnvironment",
+        "apptainer": "acadus_exp.environments.apptainer:ApptainerEnvironment",
+        "modules": "acadus_exp.environments.modules:ModulesEnvironment",
     },
 }
 

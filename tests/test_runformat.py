@@ -239,3 +239,15 @@ def test_project_name_rules():
 def test_artifact_decl_round_trip():
     d = {"id": "a", "kind": "value", "path": "p", "selector": "$.x", "format": ".2f"}
     assert ArtifactDecl.from_dict(d).to_dict() == d
+
+
+def test_scheduler_state_is_an_optional_field_that_round_trips(tmp_path):
+    rec = rf.RunRecord.new("p-2026-10-31T10-00-00-000", "p")
+    assert "scheduler_state" not in rec.to_dict()
+    rec.transition("running")
+    rec.transition("failed", exit_code=137, scheduler_state="OUT_OF_MEMORY")
+    rec.check()
+    path = tmp_path / "p.json"
+    rf.write_record(path, rec)
+    assert json.loads(path.read_text())["scheduler_state"] == "OUT_OF_MEMORY"
+    assert rf.read_record(path).scheduler_state == "OUT_OF_MEMORY"
