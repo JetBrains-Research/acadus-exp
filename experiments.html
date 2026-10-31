@@ -1,0 +1,549 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Experiments#: acadus-exp</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="site.css">
+</head>
+<body class="">
+<div class="page">
+<nav class="rail" aria-label="Documentation">
+  <a class="brand" href="index.html"><span class="word">Acadus<span>.</span></span><span class="sub">acadus-exp 0.2.0 docs</span></a>
+  <a class="nav" href="index.html"><span class="n">01</span><span class="w">Overview</span></a>
+  <a class="nav" href="getting-started.html"><span class="n">02</span><span class="w">Getting started</span></a>
+  <a class="nav" href="artifacts.html"><span class="n">03</span><span class="w">Artifacts</span></a>
+  <a class="nav" href="manifest.html"><span class="n">04</span><span class="w">Manifest</span></a>
+  <a class="nav" href="configuration.html"><span class="n">05</span><span class="w">Compute configuration</span></a>
+  <a class="nav" href="running.html"><span class="n">06</span><span class="w">Running a producer</span></a>
+  <a class="nav" href="remote.html"><span class="n">07</span><span class="w">Remote hosts</span></a>
+  <a class="nav" href="support.html"><span class="n">08</span><span class="w">Support matrix</span></a>
+  <a class="nav" href="experiments.html" aria-current="page"><span class="n">09</span><span class="w">Experiments</span></a>
+  <a class="nav" href="trackers.html"><span class="n">10</span><span class="w">Trackers</span></a>
+  <a class="nav" href="cli.html"><span class="n">11</span><span class="w">Commands</span></a>
+  <a class="nav" href="mcp.html"><span class="n">12</span><span class="w">MCP server</span></a>
+  <a class="nav" href="run-format.html"><span class="n">13</span><span class="w">Run format</span></a>
+  <a class="nav" href="implementations.html"><span class="n">14</span><span class="w">Implementation records</span></a>
+  <a class="nav" href="architecture.html"><span class="n">15</span><span class="w">Architecture</span></a>
+  <div class="rail-foot"><a href="https://crispy-umbrella-o85wk21.pages.github.io/">Acadus plugin docs</a><br><a href="https://github.com/JetBrains-Research/acadus-exp">source on GitHub</a><br>MIT licensed</div>
+</nav>
+<main>
+  <article class="doc">
+    <div class="eyebrow"><b>Experiments</b><span>docs/experiments.md</span></div>
+    <h1 id="experiments">Experiments<a class="anchor" href="#experiments" title="Permanent link">#</a></h1>
+<p>An experiment is a sweep of one producer over parameters and seeds. It is a file in git,
+<code>.acadus/experiments/&lt;id&gt;.yaml</code>, that names the producer, the idea version it tests, the parameter
+sets, the seeds, a target, a concurrency, and a budget. <code>acadus-exp experiment run</code> expands the file
+into runs, starts them within the limits, and records each as an ordinary run record with
+<code>experiment_id</code> set. <code>compare</code> summarises the runs per configuration, <code>aggregate</code> writes the summary as
+a file with provenance, and <code>export</code> prepares one result for acadus-kb that cites every run.</p>
+<h2 id="the-experiment-file">The experiment file<a class="anchor" href="#the-experiment-file" title="Permanent link">#</a></h2>
+<pre><code class="language-yaml">id: lr-depth
+description: Learning rate against depth, five seeds each
+producer: train
+tests:
+  idea: idea-trust-calibration-probe-k3x9q2
+  version: 2
+  kb: kb-0123456789abcdefghjkmnpqrs      # optional
+params:
+  grid:
+    lr: [0.1, 0.01]
+    depth: [2, 4]
+  list:
+    - {lr: 0.5, depth: 2}
+seeds: {count: 5, start: 0}
+target: gpu-box
+concurrency: 1
+budget:
+  max_runs: 30
+  max_hours: 12
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Required</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>id</code></td>
+<td>yes</td>
+<td>Letters, digits, <code>_</code> and <code>-</code>, at most 100 characters. Equal to the file name without <code>.yaml</code></td>
+</tr>
+<tr>
+<td><code>producer</code></td>
+<td>yes</td>
+<td>The id of a producer in the manifest</td>
+</tr>
+<tr>
+<td><code>budget</code></td>
+<td>yes</td>
+<td><code>max_runs</code> (required): the most runs one invocation of <code>experiment run</code> starts. <code>max_hours</code> (optional): the wall-clock time one invocation may take</td>
+</tr>
+<tr>
+<td><code>tests</code></td>
+<td>no</td>
+<td>The idea version the experiment tests: <code>idea</code>, <code>version</code>, and optionally <code>kb</code>, the shape of a producer's <code>tests</code> entry. A list of such entries is accepted. Each run's record gets these <code>tests</code> in place of the producer's</td>
+</tr>
+<tr>
+<td><code>params</code></td>
+<td>no</td>
+<td><code>grid</code>, <code>list</code>, or both. Without <code>params</code> the experiment runs the producer's defaults once</td>
+</tr>
+<tr>
+<td><code>seeds</code></td>
+<td>no</td>
+<td>A list of integers (<code>[0, 1, 2]</code>) or <code>{count: N, start: S}</code> (<code>start</code> defaults to 0). Without <code>seeds</code> each configuration runs once with no seed</td>
+</tr>
+<tr>
+<td><code>target</code></td>
+<td>no</td>
+<td>The target. <code>--target</code> overrides it, and without either the producer's target and then the configured default apply</td>
+</tr>
+<tr>
+<td><code>concurrency</code></td>
+<td>no</td>
+<td>How many runs are in progress at once. Default 1. See <a href="#concurrent-runs">Concurrent runs</a></td>
+</tr>
+<tr>
+<td><code>description</code></td>
+<td>no</td>
+<td>Free text</td>
+</tr>
+</tbody>
+</table>
+<p>An unknown field is a problem, with a suggestion for a near miss. The JSON Schema is
+<code>acadus_exp/schema/experiment-1.schema.json</code>. It checks the shape; the names, types, and choices of
+parameters are checked against the producer's declarations by <code>acadus-exp</code>.</p>
+<h3 id="problems">Problems<a class="anchor" href="#problems" title="Permanent link">#</a></h3>
+<p>Reading an experiment never stops at the first problem. Each problem has a severity, a message, the file
+(<code>source</code>), the experiment id (<code>scope</code>), and the dotted <code>field</code>, for example <code>params.grid.depth[1]</code> or
+<code>budget.max_runs</code>:</p>
+<pre><code class="language-json">{&quot;severity&quot;: &quot;error&quot;, &quot;message&quot;: &quot;'params.grid.depth[1]': parameter 'depth': 'x' is not a valid int&quot;,
+ &quot;source&quot;: &quot;.../lr-depth.yaml&quot;, &quot;scope&quot;: &quot;lr-depth&quot;, &quot;field&quot;: &quot;params.grid.depth[1]&quot;}
+</code></pre>
+<p><code>experiment list</code> shows the problems of every file, and <code>experiment run</code> fails with <code>code:
+invalid-experiment</code> and the list in <code>problems</code>. Warnings do not block a run: a configuration that
+appears twice (it runs once), and a <code>max_runs</code> below the number of planned runs (one invocation starts
+that many, and running it again continues).</p>
+<h2 id="expansion-and-order">Expansion and order<a class="anchor" href="#expansion-and-order" title="Permanent link">#</a></h2>
+<p>The parameter sets are expanded into configurations in a fixed order, so two invocations plan the same
+runs in the same sequence.</p>
+<ol>
+<li>The grid first. Its parameters are sorted by name, and the cartesian product is taken with the last
+   name varying fastest and each name's values in the order the file lists them. With
+   <code>grid: {lr: [0.1, 0.01], depth: [2, 4]}</code> the order is <code>depth=2,lr=0.1</code>, <code>depth=2,lr=0.01</code>,
+   <code>depth=4,lr=0.1</code>, <code>depth=4,lr=0.01</code>.</li>
+<li>Then the <code>list</code> entries in file order.</li>
+<li>Every configuration holds all of the producer's declared parameters, with defaults filled in. A
+   configuration that equals an earlier one is dropped.</li>
+</ol>
+<p>The runs are the configurations times the seeds, configuration by configuration, with the seeds in the
+order listed. A partial sweep therefore holds complete configurations. A configuration has a key
+(<code>depth=2,lr=0.1</code>, parameters sorted by name, <code>default</code> when the producer has none), an <code>index</code>, and an
+<code>id</code>, the key reduced to letters, digits, and underscores (<code>depth_2_lr_0_1</code>) so that a JSON selector can
+name it. At most 1000 configurations and 10000 runs are allowed, and at most 1000 seeds.</p>
+<p><code>experiment run ID --dry-run</code> prints the plan: each run with its configuration, seed, and an action,
+<code>run</code>, <code>skip</code> (finished at this commit), or <code>deferred</code> (beyond the budget of this invocation).</p>
+<h2 id="running">Running<a class="anchor" href="#running" title="Permanent link">#</a></h2>
+<pre><code class="language-sh">acadus-exp experiment run ID [--target NAME] [--dry-run] [--detach] [--rerun]
+</code></pre>
+<p>The command checks the experiment, resolves the target, and becomes the experiment's driver. It starts
+the pending runs in plan order through the same pipeline as <code>acadus-exp run</code> (so each run has its own
+record, run directory, logs, and fingerprint), keeps at most <code>concurrency</code> of them in progress, and
+follows them until the plan is done or a limit stops it. Ctrl-C or SIGTERM cancels the runs in progress
+and ends the invocation.</p>
+<p>Each run's record has <code>experiment_id</code>, <code>params</code> (every declared parameter), <code>seed</code>, and the experiment's
+<code>tests</code>. A run that cannot start (a missing script, a failed submission) is counted as failed in the
+experiment and the sweep goes on, except that three starts in a row failing ends the invocation with
+<code>stopped: start-failures</code>.</p>
+<h3 id="state">State<a class="anchor" href="#state" title="Permanent link">#</a></h3>
+<p>The experiment's state is <code>.acadus/experiments/&lt;id&gt;.state.json</code>. It is local, and
+<code>.acadus/experiments/.gitignore</code> (created on first use) keeps it, the driver's lock, the cancel marker,
+and the driver's log out of git. The state holds one item per planned run (index, configuration, params,
+seed, run id, state, whether it was reused, and the values of the producer's value artifacts) and the
+latest invocation (process id, start and end times, runs started, why it stopped). It is the single
+picture that <code>status</code>, <code>compare</code>, <code>aggregate</code>, and <code>export</code> read, from any process, so
+<code>run --detach</code> followed by <code>status</code> works. The records in <code>.acadus/runs/</code> stay the source of truth for
+the runs themselves.</p>
+<p>The driver is the one writer of the state while it lives. <code>status</code> from another process reads the
+records without finalizing runs, and a process that finds no live driver finalizes the runs itself and
+updates the state. A driver that died leaves its runs going; the next <code>status</code> ends its invocation with
+<code>stopped: driver-lost</code>.</p>
+<h3 id="resume">Resume<a class="anchor" href="#resume" title="Permanent link">#</a></h3>
+<p>An experiment run again at the same commit continues where it stopped. A planned run is skipped when
+an earlier run of the same experiment, producer, target, parameters, and seed finished at the commit
+that is <code>HEAD</code> now. The newest such run is used. Rules:</p>
+<ul>
+<li>Failed, cancelled, and lost runs are run again.</li>
+<li>Uncommitted changes are not compared. A dirty tree prints a warning, and the matching uses the commit
+  only. Commit before a sweep you intend to resume, or use <code>--rerun</code>.</li>
+<li>A new commit starts the experiment over. The old runs stay in <code>.acadus/runs/</code> and no longer count.</li>
+<li><code>--rerun</code> plans every run again, also those that finished at this commit.</li>
+<li>Outside git, every finished run of the same parameters and seed matches.</li>
+</ul>
+<p>After each invocation the state holds, for every planned run, the run that counts now: a reused run, a
+new run, or none yet (<code>pending</code>).</p>
+<h3 id="budget">Budget<a class="anchor" href="#budget" title="Permanent link">#</a></h3>
+<p><code>budget.max_runs</code> bounds the runs one invocation starts. Reused runs do not count. When the bound is
+reached the runs in progress finish, the invocation ends with <code>stopped: budget-runs</code>, and the rest stay
+<code>pending</code> for the next invocation. This is an expected stop, so the command's <code>status</code> is <code>success</code>
+when nothing failed.</p>
+<p><code>budget.max_hours</code> is a wall-clock limit for the invocation. When it passes, no run starts and the runs
+in progress are cancelled (<code>stopped: budget-hours</code>, <code>status</code> <code>failure</code>).</p>
+<h3 id="concurrent-runs">Concurrent runs<a class="anchor" href="#concurrent-runs" title="Permanent link">#</a></h3>
+<p>Runs of one producer take turns today: a producer's lock is held from the start of a run to its end
+(<a href="running.html#locks">Running a producer</a>). A sweep needs overlapping runs of one producer, and outputs
+at declared paths would collide if two runs worked in the same folder. The rule:</p>
+<ul>
+<li><code>concurrency: 1</code> runs through the producer's lock like any run. It works with every target.</li>
+<li><code>concurrency</code> above 1 needs a target that gives each run its own code directory, <code>code: sync</code> or
+  <code>clone</code> (<a href="remote.html">Remote hosts</a>). The sweep then starts its runs without the producer's lock. With
+  <code>code: shared</code> the command fails before starting anything, with <code>code:
+  concurrency-needs-isolation</code>, and says to use <code>sync</code> or <code>clone</code> or to set <code>concurrency</code> to 1.</li>
+</ul>
+<p>An ordinary <code>acadus-exp run</code> of the producer is not blocked by a sweep with concurrency above 1, and
+does not block it. Declared artifacts are placed in the project at their declared paths when a run is
+finalized, so concurrent runs replace each other's files there. The driver finalizes the runs and reads
+each run's value artifacts right after it ends, checking the file against the record's <code>outputs_hash</code>;
+the values live in the state, so <code>compare</code> is exact. The paths in the project hold the file of the run
+that was finalized last.</p>
+<h3 id="detach-status-and-cancel">Detach, status, and cancel<a class="anchor" href="#detach-status-and-cancel" title="Permanent link">#</a></h3>
+<p><code>--detach</code> checks the experiment and starts the driver as a background process (its own session, its
+output in <code>.acadus/experiments/&lt;id&gt;.log</code>), then returns once the state names it. A second <code>run</code> of the
+same experiment, detached or not, fails with <code>code: experiment-busy</code> while a driver lives.</p>
+<pre><code class="language-sh">acadus-exp experiment status ID
+acadus-exp experiment cancel ID
+acadus-exp experiment list
+</code></pre>
+<p><code>status</code> prints the state of the experiment and of each planned run (below). <code>cancel</code> creates a marker
+that the driver reads, stops starting runs, and cancels those in progress; without a live driver,
+<code>cancel</code> cancels the runs itself. Cancelling an experiment with nothing in progress or pending is a
+<code>no-op</code>.</p>
+<p>The state of an experiment is <code>not-started</code>, <code>running</code> (a driver lives), <code>complete</code> (every planned run
+finished), or <code>incomplete</code>.</p>
+<pre><code class="language-json">{&quot;status&quot;: &quot;success&quot;, &quot;experiment_id&quot;: &quot;lr-depth&quot;, &quot;producer&quot;: &quot;train&quot;, &quot;state&quot;: &quot;running&quot;,
+ &quot;driver&quot;: {&quot;alive&quot;: true, &quot;pid&quot;: 48211}, &quot;stopped&quot;: null, &quot;target&quot;: &quot;gpu-box&quot;, &quot;commit&quot;: &quot;0123...&quot;,
+ &quot;concurrency&quot;: 1, &quot;budget&quot;: {&quot;max_runs&quot;: 30, &quot;max_hours&quot;: 12.0}, &quot;tests&quot;: [{&quot;idea&quot;: &quot;idea-...&quot;, &quot;version&quot;: 2}],
+ &quot;started_at&quot;: &quot;2026-10-31T12:00:00.000Z&quot;, &quot;ended_at&quot;: null, &quot;started_runs&quot;: 7,
+ &quot;counts&quot;: {&quot;planned&quot;: 30, &quot;pending&quot;: 22, &quot;queued&quot;: 0, &quot;running&quot;: 1, &quot;finished&quot;: 7, &quot;failed&quot;: 0, &quot;cancelled&quot;: 0, &quot;lost&quot;: 0},
+ &quot;runs&quot;: [{&quot;index&quot;: 0, &quot;configuration&quot;: &quot;depth=2,lr=0.1&quot;, &quot;params&quot;: {&quot;depth&quot;: 2, &quot;lr&quot;: 0.1}, &quot;seed&quot;: 0,
+           &quot;run_id&quot;: &quot;train-2026-10-31T12-00-01-123&quot;, &quot;state&quot;: &quot;finished&quot;, &quot;reused&quot;: false}],
+ &quot;warnings&quot;: []}
+</code></pre>
+<p><code>stopped</code> is <code>null</code>, <code>budget-runs</code>, <code>budget-hours</code>, <code>cancelled</code>, <code>interrupted</code>, <code>start-failures</code>, or
+<code>driver-lost</code>. A run that did not start has <code>state: failed</code>, no <code>run_id</code>, and an <code>error</code>.</p>
+<h2 id="compare">Compare<a class="anchor" href="#compare" title="Permanent link">#</a></h2>
+<pre><code class="language-sh">acadus-exp experiment compare ID [--metric ARTIFACT]... [--format json|table]
+</code></pre>
+<p>For each configuration and each value artifact of the producer (or the <code>--metric</code> ones), the mean, the
+sample standard deviation (<code>n - 1</code>, <code>null</code> for fewer than two values), the minimum, the maximum, and the
+count <code>n</code> of finished runs that have a number for the artifact. A value that is not a finite number is
+left out. The run counts of the configuration say how many runs finished, failed, were cancelled, were
+lost, are running, or are pending. With <code>--format table</code> a text table is printed before the JSON line
+(and also returned as <code>table</code>); <code>-q</code> hides the printed copy.</p>
+<pre><code class="language-json">{&quot;status&quot;: &quot;success&quot;, &quot;experiment_id&quot;: &quot;lr-depth&quot;, &quot;producer&quot;: &quot;train&quot;, &quot;commit&quot;: &quot;0123...&quot;,
+ &quot;tests&quot;: [], &quot;metrics&quot;: [&quot;acc&quot;],
+ &quot;configurations&quot;: [
+   {&quot;index&quot;: 0, &quot;id&quot;: &quot;depth_2_lr_0_1&quot;, &quot;key&quot;: &quot;depth=2,lr=0.1&quot;, &quot;params&quot;: {&quot;depth&quot;: 2, &quot;lr&quot;: 0.1},
+    &quot;runs&quot;: {&quot;planned&quot;: 5, &quot;pending&quot;: 0, &quot;running&quot;: 0, &quot;finished&quot;: 4, &quot;failed&quot;: 1, &quot;cancelled&quot;: 0, &quot;lost&quot;: 0},
+    &quot;run_ids&quot;: [&quot;train-...&quot;],
+    &quot;metrics&quot;: {&quot;acc&quot;: {&quot;n&quot;: 4, &quot;mean&quot;: 0.81, &quot;std&quot;: 0.02, &quot;min&quot;: 0.78, &quot;max&quot;: 0.83, &quot;run_ids&quot;: [&quot;train-...&quot;]}}}],
+ &quot;warnings&quot;: []}
+</code></pre>
+<h2 id="aggregate">Aggregate<a class="anchor" href="#aggregate" title="Permanent link">#</a></h2>
+<pre><code class="language-sh">acadus-exp experiment aggregate ID [--metric ARTIFACT]...
+</code></pre>
+<p>Writes <code>.acadus/experiments/&lt;id&gt;/aggregate.json</code>, a plain JSON file with the numbers of <code>compare</code> and no
+timestamp, so the same runs give the same bytes:</p>
+<pre><code class="language-json">{&quot;format&quot;: &quot;acadus-aggregate/1&quot;, &quot;experiment_id&quot;: &quot;lr-depth&quot;, &quot;producer&quot;: &quot;train&quot;, &quot;commit&quot;: &quot;0123...&quot;,
+ &quot;target&quot;: &quot;gpu-box&quot;, &quot;tests&quot;: [], &quot;seeds&quot;: [0, 1, 2, 3, 4], &quot;metrics&quot;: [&quot;acc&quot;],
+ &quot;configurations&quot;: [
+   {&quot;id&quot;: &quot;depth_2_lr_0_1&quot;, &quot;key&quot;: &quot;depth=2,lr=0.1&quot;, &quot;params&quot;: {&quot;depth&quot;: 2, &quot;lr&quot;: 0.1},
+    &quot;runs&quot;: {&quot;planned&quot;: 5, &quot;pending&quot;: 0, &quot;running&quot;: 0, &quot;finished&quot;: 5, &quot;failed&quot;: 0, &quot;cancelled&quot;: 0, &quot;lost&quot;: 0},
+    &quot;run_ids&quot;: [&quot;train-...&quot;],
+    &quot;metrics&quot;: {&quot;acc&quot;: {&quot;n&quot;: 5, &quot;mean&quot;: 0.81, &quot;std&quot;: 0.02, &quot;min&quot;: 0.78, &quot;max&quot;: 0.84, &quot;run_ids&quot;: [&quot;train-...&quot;]}}}],
+ &quot;by_id&quot;: {&quot;depth_2_lr_0_1&quot;: {&quot;acc&quot;: {&quot;n&quot;: 5, &quot;mean&quot;: 0.81, &quot;std&quot;: 0.02, &quot;min&quot;: 0.78, &quot;max&quot;: 0.84, &quot;run_ids&quot;: [&quot;train-...&quot;]}}}}
+</code></pre>
+<h3 id="provenance-a-record-for-the-aggregate">Provenance: a record for the aggregate<a class="anchor" href="#provenance-a-record-for-the-aggregate" title="Permanent link">#</a></h3>
+<p>The aggregate gets its own run record, so a number in a manuscript traces to the runs behind it. It is
+the record of a pseudo-producer, <code>&lt;experiment id&gt;-aggregate</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>runner</code></td>
+<td><code>acadus-exp</code></td>
+</tr>
+<tr>
+<td><code>producer_id</code></td>
+<td><code>&lt;experiment id&gt;-aggregate</code></td>
+</tr>
+<tr>
+<td><code>state</code>, <code>exit_code</code></td>
+<td><code>finished</code>, 0</td>
+</tr>
+<tr>
+<td><code>script</code></td>
+<td><code>.acadus/experiments/&lt;id&gt;.yaml</code>, the definition the aggregate comes from</td>
+</tr>
+<tr>
+<td><code>inputs</code></td>
+<td>the experiment file and <code>.acadus/runs/&lt;run id&gt;.json</code> of every finished run cited</td>
+</tr>
+<tr>
+<td><code>artifacts</code></td>
+<td>one value artifact <code>aggregate</code> at <code>.acadus/experiments/&lt;id&gt;/aggregate.json</code></td>
+</tr>
+<tr>
+<td><code>inputs_hash</code>, <code>outputs_hash</code></td>
+<td>computed with the rules of <a href="run-format.html">Run format</a>, so a changed run record or a changed aggregate changes them</td>
+</tr>
+<tr>
+<td><code>experiment_id</code>, <code>tests</code></td>
+<td>those of the experiment</td>
+</tr>
+<tr>
+<td><code>aggregate_of</code></td>
+<td>the experiment id (an extra key that readers keep)</td>
+</tr>
+</tbody>
+</table>
+<p>When the newest aggregate record has the same inputs hash and outputs hash, it is kept and no record is
+written (<code>reused: true</code> in the command's JSON). Aggregating after a rerun writes a new one.
+<code>emit-manifest</code> skips these records, because the pseudo-producer has no script to run.</p>
+<h3 id="binding-values-from-the-aggregate">Binding values from the aggregate<a class="anchor" href="#binding-values-from-the-aggregate" title="Permanent link">#</a></h3>
+<p>A manifest producer can point a value artifact at the file with a selector. The selector language is the
+one of every value artifact (dotted keys and <code>[index]</code> after <code>$</code>), so a configuration is addressed by its
+<code>id</code> under <code>by_id</code>, which does not move when the grid changes, or by position under <code>configurations</code>:</p>
+<pre><code class="language-yaml">producers:
+  - id: lr_depth_summary
+    run:
+      kind: command
+      argv: [acadus-exp, experiment, aggregate, lr-depth]
+    artifacts:
+      - id: acc_depth2_lr01
+        kind: value
+        path: .acadus/experiments/lr-depth/aggregate.json
+        selector: $.by_id.depth_2_lr_0_1.acc.mean
+        format: &quot;.1%&quot;
+      - id: acc_depth2_lr01_std
+        kind: value
+        path: .acadus/experiments/lr-depth/aggregate.json
+        selector: $.by_id.depth_2_lr_0_1.acc.std
+        format: &quot;.1%&quot;
+      - id: acc_first_configuration
+        kind: value
+        path: .acadus/experiments/lr-depth/aggregate.json
+        selector: $.configurations[0].metrics.acc.mean
+</code></pre>
+<p>The plugin binds <code>acc_depth2_lr01</code> in the manuscript like any value. Regenerating the producer runs
+<code>experiment aggregate</code>, which reads the current state. The <code>tests</code> and <code>run_ids</code> inside the file let a
+reader check what the number rests on. A script, or the plugin's Experiments view, can also read the
+file directly as JSON.</p>
+<h2 id="export-for-acadus-kb">Export for acadus-kb<a class="anchor" href="#export-for-acadus-kb" title="Permanent link">#</a></h2>
+<pre><code class="language-sh">acadus-exp experiment export ID [--outcome supports|contradicts|mixed|inconclusive] [--statement TEXT]
+                                [--out DIR] [--run-format acadus-run/2|acadus-run/1] [--allow-incomplete]
+</code></pre>
+<p>Writes, in <code>.acadus/exports/&lt;id&gt;/</code> (or <code>--out</code>):</p>
+<ul>
+<li><code>&lt;run id&gt;.json</code>, the export of each finished run (<a href="run-format.html#the-export">Run format</a>),</li>
+<li><code>&lt;aggregate run id&gt;.json</code>, the export of the aggregate record (listed in the bundle, not cited),</li>
+<li><code>bundle.json</code>, which lists the runs (file, configuration, seed, params), the runs left out and their
+  states, the aggregate (path, run id, export file, and its numbers), the experiment id, <code>tests</code>, the
+  commit, the sizes, and the command. Its format is <code>acadus-experiment-bundle/1</code>, see
+  <a href="#the-bundle-manifest">The bundle manifest</a>.</li>
+</ul>
+<p>It also writes the aggregate first (as <code>experiment aggregate</code> does) and prints the exact command that
+records one result citing every run:</p>
+<pre><code class="language-sh">acadus-kb ideation result add --tests idea-trust-calibration-probe-k3x9q2@2 --outcome supports \
+  --statement 'Depth 4 beat depth 2 at every learning rate.' \
+  --run /abs/proj/.acadus/exports/lr-depth/train-2026-10-31T12-00-01-123.json --run ... \
+  --experiment /abs/proj/.acadus/exports/lr-depth/bundle.json
+</code></pre>
+<p><code>--tests</code> comes from the experiment (<code>acadus-kb:&lt;kb id&gt;/&lt;idea&gt;@&lt;n&gt;</code> when the experiment names a
+knowledge base). With no <code>--outcome</code> or <code>--statement</code> the command holds the placeholders <code>OUTCOME</code> and
+<code>WHAT THE RESULT SHOWS</code>, and a warning says to replace them: the outcome and the statement are the
+person's words. The JSON has the command as <code>command</code> (one shell line) and <code>argv</code> (a list). Run it from
+the knowledge base's folder, or add <code>--kb PATH</code> after <code>acadus-kb</code>. The command is verified in the test
+suite against a scratch knowledge base made with acadus-kb (<code>acadus-kb init</code>, <code>extensions enable
+ideation</code>, <code>ideation new</code>): the result records every run.</p>
+<p>Limits that acadus-kb sets for one result, checked before anything is written:</p>
+<table>
+<thead>
+<tr>
+<th>Limit</th>
+<th>Value</th>
+<th>Code</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Runs in one result</td>
+<td>50</td>
+<td><code>too-many-runs</code></td>
+</tr>
+<tr>
+<td>Size of all exports together (as <code>json.dumps</code> measures it)</td>
+<td>1,000,000 bytes</td>
+<td><code>bundle-too-large</code></td>
+</tr>
+<tr>
+<td>One export</td>
+<td>1,000,000 bytes</td>
+<td><code>too-large</code></td>
+</tr>
+</tbody>
+</table>
+<p>Only finished runs are exported, so no <code>--allow-failed-runs</code> is needed. An experiment with unfinished
+planned runs is refused with <code>code: experiment-incomplete</code>; <code>--allow-incomplete</code> exports the finished
+ones and lists the others under <code>excluded</code>. A run that cannot be exported (no fingerprint, no commit on
+a clean tree) is refused with the code of <a href="run-format.html#the-export">Run format</a>.</p>
+<p>Each run export carries <code>run.implementation</code> when an <a href="implementations.html">implementation record</a> is
+behind the producer.</p>
+<p>The bundle files carry the name <code>acadus-run/2</code>. <code>--run-format acadus-run/1</code> writes the version 1 name for
+an acadus-kb build that reads only version 1; it ignores the version 2 keys. <code>--experiment</code> needs an
+acadus-kb build that reads the bundle manifest; <code>--omit-experiment</code> leaves it out of the printed command
+for an older build, and the result then has no experiment block.</p>
+<h3 id="the-bundle-manifest">The bundle manifest<a class="anchor" href="#the-bundle-manifest" title="Permanent link">#</a></h3>
+<p><code>bundle.json</code> has the format name <code>acadus-experiment-bundle/1</code> and the JSON Schema
+<code>schema/acadus-experiment-bundle-1.schema.json</code>. acadus-kb keeps a copy of the schema and reads the file
+through <code>ideation result add --experiment</code>. Its keys:</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Holds</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>format</code>, <code>experiment_id</code>, <code>project</code>, <code>producer</code>, <code>tests</code>, <code>target</code>, <code>commit</code>, <code>run_format</code></td>
+<td>The experiment and how it ran</td>
+</tr>
+<tr>
+<td><code>runs</code></td>
+<td>One entry per cited run: <code>run_id</code>, <code>file</code>, <code>configuration</code>, <code>seed</code>, <code>params</code></td>
+</tr>
+<tr>
+<td><code>excluded</code></td>
+<td>The planned runs left out, with their states</td>
+</tr>
+<tr>
+<td><code>aggregate</code></td>
+<td><code>null</code>, or <code>path</code>, <code>run_id</code>, <code>export</code> (the aggregate record's export file), <code>metrics</code> (the value artifacts), and <code>configurations</code>: per configuration <code>id</code>, <code>key</code>, <code>params</code>, <code>run_ids</code>, and for each metric <code>n</code>, <code>mean</code>, <code>std</code> (<code>null</code> for one value), <code>min</code>, and <code>max</code></td>
+</tr>
+<tr>
+<td><code>total_bytes</code>, <code>limits</code>, <code>kb_command</code></td>
+<td>The size of the exports, the limits checked, and the printed command</td>
+</tr>
+</tbody>
+</table>
+<p>The numbers are those of <code>aggregate.json</code> over the finished runs. acadus-kb stores <code>experiment_id</code> and
+the <code>aggregate</code>, and checks that every cited run has that <code>experiment_id</code>.</p>
+<p>Limits of the manifest, checked before it is written:</p>
+<table>
+<thead>
+<tr>
+<th>Limit</th>
+<th>Value</th>
+<th>Code</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Configurations in the aggregate</td>
+<td>50</td>
+<td><code>aggregate-too-large</code></td>
+</tr>
+<tr>
+<td>Metrics in the aggregate</td>
+<td>50</td>
+<td><code>aggregate-too-large</code></td>
+</tr>
+<tr>
+<td>Size of <code>bundle.json</code></td>
+<td>200,000 bytes</td>
+<td><code>manifest-too-large</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="job-arrays-on-slurm">Job arrays on Slurm<a class="anchor" href="#job-arrays-on-slurm" title="Permanent link">#</a></h2>
+<p>On a target with <code>scheduler: {kind: slurm}</code> the driver does not start the runs one by one. When the plan has more than one run, it prepares
+every pending run (the code is shipped to each run's own directory, the record is written in <code>queued</code>, with <code>experiment_id</code> and <code>tests</code>) and
+submits them all with one <code>sbatch --array=0-N-1%CONCURRENCY</code>. <code>concurrency</code> becomes the array's throttle (<code>%2</code> runs two tasks at a time; no
+<code>%</code> when it is as large as the array), so Slurm, not the driver, decides when each task starts. <code>budget.max_runs</code> limits how many of the
+pending runs go into the array in this invocation.</p>
+<ul>
+<li>Each task is a run: its own run id, run directory, code directory, helper, <code>status.json</code>, logs, and record. The job id is <code>ARRAY_TASK</code> (<code>4711_2</code>). The task's script (<code>task.sh</code> in its run directory) exports the variables that differ between tasks (<code>ACADUS_RUN_ID</code>, <code>ACADUS_SEED</code>, the parameters, the project root) and starts the helper. Variables that are the same for all tasks, among them the target's <code>env_vars</code>, travel through sbatch's environment and are never written to a file. <a href="remote.html#job-arrays-for-experiments">Remote hosts</a> has the layout of the array folder.</li>
+<li>Following works as for any run: the driver polls every 2 seconds or more, with one <code>squeue</code> and one <code>sacct</code> call for the whole array, finalizes each run that ended (fetching its artifacts and reading its values right away, since all tasks write the same declared paths in the project), and records the states in the state file.</li>
+<li><code>experiment status</code> lists, for each run, <code>job_id</code>, <code>scheduler_state</code> (<code>PENDING</code>, <code>RUNNING</code>, or the final Slurm state), and, for a task that waits, <code>scheduler_detail</code> (<code>Priority</code>, <code>Resources</code>, <code>JobArrayTaskLimit</code>, ...). A task that waits is <code>queued</code> in <code>counts</code>.</li>
+<li><code>experiment cancel</code> (and the budget of hours, and Ctrl-C of a foreground driver) runs one <code>scancel</code> for the array, which removes the queued tasks at once and signals the running ones, and then finalizes every run as <code>cancelled</code>.</li>
+<li>A task that ends with TIMEOUT or OUT_OF_MEMORY is a <code>failed</code> run with that <code>scheduler_state</code>, like a single job. <code>experiment run</code> again resubmits the runs that did not finish, as one new array.</li>
+<li>If <code>sbatch</code> refuses the array, every run of it is <code>failed</code> with the reason and the invocation stops with <code>start-failures</code>.</li>
+<li>The producer's lock is not taken for the runs of an array. With <code>code: shared</code> (allowed at concurrency 1) the tasks share the project folder, so do not start another run of the producer by hand while they run.</li>
+</ul>
+<p>The seam is <code>sweep.submit_array(root, plan, items, reg=, manifest=, cfg=)</code>, the batch variant of <code>sweep.submit_one</code>: it calls <code>runs.start_run(..., batch=)</code>
+for each item (prepare, no submission) and <code>runs.submit_batch</code> once, which asks the scheduler's <code>submit_array(specs, concurrency=)</code> for one handle per run.
+<code>sweep.execute</code> uses it when <code>sweep.uses_arrays(plan)</code> is true (a <code>slurm</code> target and more than one run). Another scheduler with arrays would implement <code>submit_array</code> and <code>cancel_array(handles)</code> and be added to that test.</p>
+<h2 id="edge-cases">Edge cases<a class="anchor" href="#edge-cases" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Case</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>No experiment file for the id</td>
+<td><code>experiment-not-found</code>, with the experiments that exist</td>
+</tr>
+<tr>
+<td><code>status</code>, <code>compare</code>, <code>aggregate</code>, <code>export</code>, or <code>cancel</code> before any run</td>
+<td><code>experiment-not-run</code></td>
+</tr>
+<tr>
+<td>Experiment file invalid</td>
+<td><code>invalid-experiment</code> with <code>problems</code></td>
+</tr>
+<tr>
+<td>Producer missing from the manifest, or a parameter it does not declare</td>
+<td>a problem in the file, <code>invalid-experiment</code></td>
+</tr>
+<tr>
+<td><code>--metric</code> names an artifact the producer does not declare as a value</td>
+<td><code>unknown-metric</code></td>
+</tr>
+<tr>
+<td>A configuration with one finished run</td>
+<td><code>std</code> is <code>null</code></td>
+</tr>
+<tr>
+<td><code>aggregate</code> with no finished run</td>
+<td><code>nothing-to-aggregate</code></td>
+</tr>
+<tr>
+<td>A second driver for one experiment</td>
+<td><code>experiment-busy</code></td>
+</tr>
+<tr>
+<td>A driver killed with <code>SIGKILL</code></td>
+<td>its runs go on; <code>status</code> shows <code>stopped: driver-lost</code>, and <code>cancel</code> stops the runs</td>
+</tr>
+</tbody>
+</table>
+  </article>
+  <nav class="pager"><a href="support.html"><span>previous</span>Support matrix</a><a href="trackers.html" style="text-align:right"><span>next</span>Trackers</a></nav>
+</main>
+</div>
+</body>
+</html>

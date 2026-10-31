@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Getting started#: acadus-exp</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="site.css">
+</head>
+<body class="">
+<div class="page">
+<nav class="rail" aria-label="Documentation">
+  <a class="brand" href="index.html"><span class="word">Acadus<span>.</span></span><span class="sub">acadus-exp 0.2.0 docs</span></a>
+  <a class="nav" href="index.html"><span class="n">01</span><span class="w">Overview</span></a>
+  <a class="nav" href="getting-started.html" aria-current="page"><span class="n">02</span><span class="w">Getting started</span></a>
+  <a class="nav" href="artifacts.html"><span class="n">03</span><span class="w">Artifacts</span></a>
+  <a class="nav" href="manifest.html"><span class="n">04</span><span class="w">Manifest</span></a>
+  <a class="nav" href="configuration.html"><span class="n">05</span><span class="w">Compute configuration</span></a>
+  <a class="nav" href="running.html"><span class="n">06</span><span class="w">Running a producer</span></a>
+  <a class="nav" href="remote.html"><span class="n">07</span><span class="w">Remote hosts</span></a>
+  <a class="nav" href="support.html"><span class="n">08</span><span class="w">Support matrix</span></a>
+  <a class="nav" href="experiments.html"><span class="n">09</span><span class="w">Experiments</span></a>
+  <a class="nav" href="trackers.html"><span class="n">10</span><span class="w">Trackers</span></a>
+  <a class="nav" href="cli.html"><span class="n">11</span><span class="w">Commands</span></a>
+  <a class="nav" href="mcp.html"><span class="n">12</span><span class="w">MCP server</span></a>
+  <a class="nav" href="run-format.html"><span class="n">13</span><span class="w">Run format</span></a>
+  <a class="nav" href="implementations.html"><span class="n">14</span><span class="w">Implementation records</span></a>
+  <a class="nav" href="architecture.html"><span class="n">15</span><span class="w">Architecture</span></a>
+  <div class="rail-foot"><a href="https://crispy-umbrella-o85wk21.pages.github.io/">Acadus plugin docs</a><br><a href="https://github.com/JetBrains-Research/acadus-exp">source on GitHub</a><br>MIT licensed</div>
+</nav>
+<main>
+  <article class="doc">
+    <div class="eyebrow"><b>Getting started</b><span>docs/getting-started.md</span></div>
+    <h1 id="getting-started">Getting started<a class="anchor" href="#getting-started" title="Permanent link">#</a></h1>
+<p>This page installs acadus-exp, checks that it sees your project, and records
+a first run from a script.</p>
+<h2 id="1-install">1. Install<a class="anchor" href="#1-install" title="Permanent link">#</a></h2>
+<p>You need Python 3.12 or later.</p>
+<pre><code class="language-sh">uv tool install git+ssh://git@github.com/JetBrains-Research/acadus-exp.git
+acadus-exp --version
+</code></pre>
+<p>The repository is internal to the JetBrains Research organization, so the
+install needs a GitHub account with access to it. <code>pipx install
+git+ssh://...</code> works the same way.</p>
+<p>A script imports <code>acadus_exp.artifact</code>, so install the package into the
+environment the script runs in as well:</p>
+<pre><code class="language-sh">uv pip install git+ssh://git@github.com/JetBrains-Research/acadus-exp.git
+</code></pre>
+<h2 id="2-check-the-machine-and-the-project">2. Check the machine and the project<a class="anchor" href="#2-check-the-machine-and-the-project" title="Permanent link">#</a></h2>
+<pre><code class="language-sh">cd ~/research/my-project
+acadus-exp doctor
+</code></pre>
+<p>A project is a folder with an <code>.acadus/</code> folder, which the Acadus plugin
+creates when you open a project with it. <code>doctor</code> walks up from the current
+directory to find one, and <code>--project PATH</code> points it somewhere else. It also
+lists which of <code>ssh</code>, <code>rsync</code>, <code>git</code>, <code>docker</code>, <code>podman</code>, <code>apptainer</code>, and
+<code>sbatch</code> are on <code>PATH</code>. A missing tool is not an error; it only means the
+targets that need it cannot work on this machine.</p>
+<h2 id="3-record-a-run">3. Record a run<a class="anchor" href="#3-record-a-run" title="Permanent link">#</a></h2>
+<p>Wrap the script's entry point with <code>run_context</code> and declare what it writes:</p>
+<pre><code class="language-python"># scripts/train.py
+from acadus_exp.artifact import run_context, figure, value
+
+@run_context(producer_id=&quot;train&quot;, inputs=[&quot;data/raw.csv&quot;])
+def main():
+    ...
+    figure(id=&quot;fig_loss&quot;, path=&quot;figures/loss.png&quot;)
+    value(id=&quot;acc&quot;, path=&quot;results/metrics.json&quot;, selector=&quot;$.accuracy&quot;, format=&quot;.2%&quot;)
+
+if __name__ == &quot;__main__&quot;:
+    main()
+</code></pre>
+<p>Run it from the project:</p>
+<pre><code class="language-sh">python scripts/train.py
+ls .acadus/runs/
+</code></pre>
+<p>The run record is a JSON file named <code>&lt;producer id&gt;-&lt;UTC time&gt;.json</code>. See
+<a href="artifacts.html">Artifacts</a> for what it holds and how the helper finds the
+project.</p>
+<h2 id="4-merge-the-records-into-the-manifest">4. Merge the records into the manifest<a class="anchor" href="#4-merge-the-records-into-the-manifest" title="Permanent link">#</a></h2>
+<pre><code class="language-sh">acadus-exp emit-manifest
+</code></pre>
+<p>This adds each producer whose latest run succeeded to
+<code>.acadus/manifest.yaml</code>, or refreshes its script, inputs, and artifacts if the
+manifest already lists it. See <a href="cli.html#emit-manifest">Commands</a>.</p>
+<h2 id="5-let-acadus-exp-run-a-producer">5. Let acadus-exp run a producer<a class="anchor" href="#5-let-acadus-exp-run-a-producer" title="Permanent link">#</a></h2>
+<p>Declare the producer in <code>.acadus/manifest.yaml</code> (version 2) and run it:</p>
+<pre><code class="language-sh">acadus-exp run train --param lr=0.01
+acadus-exp runs --limit 3
+</code></pre>
+<p>The run is recorded with its parameters, environment, commit, logs, and fingerprint. See
+<a href="running.html">Running a producer</a>.</p>
+<h2 id="projects-that-import-acadus">Projects that import <code>acadus</code><a class="anchor" href="#projects-that-import-acadus" title="Permanent link">#</a></h2>
+<p>Projects set up with the plugin's <code>acadus-provenance</code> package import <code>acadus</code>.
+That import still works and emits a <code>DeprecationWarning</code>. Replace
+<code>import acadus</code> with <code>from acadus_exp.artifact import run_context, figure,
+value</code>, and <code>python -m acadus.runner emit-manifest</code> with <code>acadus-exp
+emit-manifest</code>.</p>
+  </article>
+  <nav class="pager"><a href="index.html"><span>previous</span>Overview</a><a href="artifacts.html" style="text-align:right"><span>next</span>Artifacts</a></nav>
+</main>
+</div>
+</body>
+</html>

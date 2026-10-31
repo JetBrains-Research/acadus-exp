@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Artifacts#: acadus-exp</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="site.css">
+</head>
+<body class="">
+<div class="page">
+<nav class="rail" aria-label="Documentation">
+  <a class="brand" href="index.html"><span class="word">Acadus<span>.</span></span><span class="sub">acadus-exp 0.2.0 docs</span></a>
+  <a class="nav" href="index.html"><span class="n">01</span><span class="w">Overview</span></a>
+  <a class="nav" href="getting-started.html"><span class="n">02</span><span class="w">Getting started</span></a>
+  <a class="nav" href="artifacts.html" aria-current="page"><span class="n">03</span><span class="w">Artifacts</span></a>
+  <a class="nav" href="manifest.html"><span class="n">04</span><span class="w">Manifest</span></a>
+  <a class="nav" href="configuration.html"><span class="n">05</span><span class="w">Compute configuration</span></a>
+  <a class="nav" href="running.html"><span class="n">06</span><span class="w">Running a producer</span></a>
+  <a class="nav" href="remote.html"><span class="n">07</span><span class="w">Remote hosts</span></a>
+  <a class="nav" href="support.html"><span class="n">08</span><span class="w">Support matrix</span></a>
+  <a class="nav" href="experiments.html"><span class="n">09</span><span class="w">Experiments</span></a>
+  <a class="nav" href="trackers.html"><span class="n">10</span><span class="w">Trackers</span></a>
+  <a class="nav" href="cli.html"><span class="n">11</span><span class="w">Commands</span></a>
+  <a class="nav" href="mcp.html"><span class="n">12</span><span class="w">MCP server</span></a>
+  <a class="nav" href="run-format.html"><span class="n">13</span><span class="w">Run format</span></a>
+  <a class="nav" href="implementations.html"><span class="n">14</span><span class="w">Implementation records</span></a>
+  <a class="nav" href="architecture.html"><span class="n">15</span><span class="w">Architecture</span></a>
+  <div class="rail-foot"><a href="https://crispy-umbrella-o85wk21.pages.github.io/">Acadus plugin docs</a><br><a href="https://github.com/JetBrains-Research/acadus-exp">source on GitHub</a><br>MIT licensed</div>
+</nav>
+<main>
+  <article class="doc">
+    <div class="eyebrow"><b>Artifacts</b><span>docs/artifacts.md</span></div>
+    <h1 id="artifacts">Artifacts<a class="anchor" href="#artifacts" title="Permanent link">#</a></h1>
+<p>An artifact is a figure or a value that a producer writes and the manuscript
+binds. A project's manifest lists them. The Python helper, <code>acadus_exp.artifact</code>,
+lets a script declare its artifacts from inside, so the manifest does not have
+to be kept by hand. It replaces the plugin's <code>acadus-provenance</code> package.</p>
+<h2 id="declaring-artifacts">Declaring artifacts<a class="anchor" href="#declaring-artifacts" title="Permanent link">#</a></h2>
+<pre><code class="language-python">from acadus_exp.artifact import run_context, figure, value
+
+@run_context(producer_id=&quot;train&quot;, inputs=[&quot;data/raw.csv&quot;])
+def main():
+    # ... training code ...
+    figure(id=&quot;fig_loss&quot;, path=&quot;figures/loss.png&quot;)
+    value(id=&quot;acc&quot;, path=&quot;results/metrics.json&quot;,
+          selector=&quot;$.accuracy&quot;, format=&quot;.2%&quot;)
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Call</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>run_context(producer_id, inputs=None)</code></td>
+<td>Decorator for the script's entry point. Opens a run context, runs the function, and writes one run record when it returns or raises. <code>inputs</code> lists the files whose changes make the artifacts stale</td>
+</tr>
+<tr>
+<td><code>figure(id, path)</code></td>
+<td>Declares a figure artifact in the active run context</td>
+</tr>
+<tr>
+<td><code>value(id, path, selector=None, format=None)</code></td>
+<td>Declares a value artifact. <code>selector</code> picks the value inside a JSON file (<code>$.accuracy</code>) and <code>format</code> formats it (<code>.2%</code>). Both are left out of the record when not given</td>
+</tr>
+</tbody>
+</table>
+<p><code>figure</code> and <code>value</code> do nothing outside a <code>run_context</code>, so a function can be
+called from a notebook or a test without writing anything.</p>
+<h2 id="the-run-record">The run record<a class="anchor" href="#the-run-record" title="Permanent link">#</a></h2>
+<p>When the decorated function ends, the helper writes
+<code>&lt;project&gt;/.acadus/runs/&lt;producer id&gt;-&lt;UTC time&gt;.json</code>. The time has
+millisecond resolution and no colons; a second run in the same millisecond gets
+a <code>-2</code> suffix, so records never overwrite each other. The record holds:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>producer_id</code></td>
+<td>The id given to <code>run_context</code></td>
+</tr>
+<tr>
+<td><code>script</code></td>
+<td>The path of the file that defines the function, relative to the project root</td>
+</tr>
+<tr>
+<td><code>inputs</code></td>
+<td>The <code>inputs</code> list</td>
+</tr>
+<tr>
+<td><code>artifacts</code></td>
+<td>The declared artifacts, in order</td>
+</tr>
+<tr>
+<td><code>exit_code</code></td>
+<td>0 when the function returned, 1 when it raised an exception, the exit code when it raised <code>SystemExit</code> (1 for a non-integer code)</td>
+</tr>
+<tr>
+<td><code>env_signature</code></td>
+<td><code>python_version</code>, <code>interpreter_path</code>, and <code>deps_hash</code> (the first 16 hex digits of the SHA-256 of <code>pip freeze</code>, left out when <code>pip</code> fails or takes longer than 10 seconds)</td>
+</tr>
+<tr>
+<td><code>timestamp</code></td>
+<td>The UTC start of the write, as <code>YYYY-MM-DDTHH:MM:SS</code></td>
+</tr>
+</tbody>
+</table>
+<p>An exception still propagates after the record is written.</p>
+<h2 id="finding-the-project">Finding the project<a class="anchor" href="#finding-the-project" title="Permanent link">#</a></h2>
+<p>The helper looks for the project's <code>.acadus/</code> folder in this order:</p>
+<ol>
+<li>The <code>ACADUS_PROJECT_ROOT</code> environment variable, which the Acadus plugin sets
+   when it runs a script.</li>
+<li>The nearest folder at or above the working directory that has an <code>.acadus/</code>
+   folder, so a run from a subdirectory records into the project.</li>
+<li>The working directory itself. <code>.acadus/runs/</code> is created there if missing.</li>
+</ol>
+<h2 id="contexts-and-threads">Contexts and threads<a class="anchor" href="#contexts-and-threads" title="Permanent link">#</a></h2>
+<p>A run context belongs to the thread that opened it. Declarations made in a
+thread with no context are ignored. A decorated function called from another
+decorated function writes its own record, and the outer context is active
+again when the inner one returns.</p>
+<h2 id="merging-records-into-the-manifest">Merging records into the manifest<a class="anchor" href="#merging-records-into-the-manifest" title="Permanent link">#</a></h2>
+<p><code>acadus-exp emit-manifest</code> reads <code>.acadus/runs/</code> and merges the latest
+successful record of each producer into <code>.acadus/manifest.yaml</code>. See
+<a href="cli.html#emit-manifest">Commands</a>. A script can also do it:</p>
+<pre><code class="language-python">from acadus_exp.manifest_emit import emit_manifest
+
+emit_manifest(&quot;path/to/project&quot;)
+</code></pre>
+<h2 id="moving-from-acadus-provenance">Moving from acadus-provenance<a class="anchor" href="#moving-from-acadus-provenance" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Before</th>
+<th>Now</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>pip install ./python</code> from the plugin repository</td>
+<td><code>uv pip install git+ssh://git@github.com/JetBrains-Research/acadus-exp.git</code></td>
+</tr>
+<tr>
+<td><code>import acadus</code> and <code>acadus.run_context(...)</code></td>
+<td><code>from acadus_exp.artifact import run_context, figure, value</code></td>
+</tr>
+<tr>
+<td><code>python -m acadus.runner emit-manifest [ROOT]</code></td>
+<td><code>acadus-exp emit-manifest [ROOT]</code></td>
+</tr>
+</tbody>
+</table>
+<p>The <code>acadus</code> package stays in this distribution for one release as a shim. It
+re-exports the same functions and emits a <code>DeprecationWarning</code> when imported.
+The records and the manifest it writes are the same as before.</p>
+<h2 id="differences-from-acadus-provenance">Differences from acadus-provenance<a class="anchor" href="#differences-from-acadus-provenance" title="Permanent link">#</a></h2>
+<p>The files written and the environment variable read are unchanged. Three
+behaviours differ at the edges:</p>
+<ul>
+<li>A function that ends with <code>SystemExit</code> records its exit code. The earlier
+  helper recorded 0.</li>
+<li>The outer context stays active after a nested decorated function returns.
+  The earlier helper cleared it.</li>
+<li><code>emit-manifest</code> skips run records that are not JSON objects, and stops with
+  an error, leaving the manifest untouched, when the existing manifest is not a
+  YAML mapping or lists a producer without an <code>id</code>.</li>
+</ul>
+  </article>
+  <nav class="pager"><a href="getting-started.html"><span>previous</span>Getting started</a><a href="manifest.html" style="text-align:right"><span>next</span>Manifest</a></nav>
+</main>
+</div>
+</body>
+</html>

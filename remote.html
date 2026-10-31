@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Remote hosts#: acadus-exp</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="site.css">
+</head>
+<body class="">
+<div class="page">
+<nav class="rail" aria-label="Documentation">
+  <a class="brand" href="index.html"><span class="word">Acadus<span>.</span></span><span class="sub">acadus-exp 0.2.0 docs</span></a>
+  <a class="nav" href="index.html"><span class="n">01</span><span class="w">Overview</span></a>
+  <a class="nav" href="getting-started.html"><span class="n">02</span><span class="w">Getting started</span></a>
+  <a class="nav" href="artifacts.html"><span class="n">03</span><span class="w">Artifacts</span></a>
+  <a class="nav" href="manifest.html"><span class="n">04</span><span class="w">Manifest</span></a>
+  <a class="nav" href="configuration.html"><span class="n">05</span><span class="w">Compute configuration</span></a>
+  <a class="nav" href="running.html"><span class="n">06</span><span class="w">Running a producer</span></a>
+  <a class="nav" href="remote.html" aria-current="page"><span class="n">07</span><span class="w">Remote hosts</span></a>
+  <a class="nav" href="support.html"><span class="n">08</span><span class="w">Support matrix</span></a>
+  <a class="nav" href="experiments.html"><span class="n">09</span><span class="w">Experiments</span></a>
+  <a class="nav" href="trackers.html"><span class="n">10</span><span class="w">Trackers</span></a>
+  <a class="nav" href="cli.html"><span class="n">11</span><span class="w">Commands</span></a>
+  <a class="nav" href="mcp.html"><span class="n">12</span><span class="w">MCP server</span></a>
+  <a class="nav" href="run-format.html"><span class="n">13</span><span class="w">Run format</span></a>
+  <a class="nav" href="implementations.html"><span class="n">14</span><span class="w">Implementation records</span></a>
+  <a class="nav" href="architecture.html"><span class="n">15</span><span class="w">Architecture</span></a>
+  <div class="rail-foot"><a href="https://crispy-umbrella-o85wk21.pages.github.io/">Acadus plugin docs</a><br><a href="https://github.com/JetBrains-Research/acadus-exp">source on GitHub</a><br>MIT licensed</div>
+</nav>
+<main>
+  <article class="doc">
+    <div class="eyebrow"><b>Remote hosts</b><span>docs/remote.md</span></div>
+    <h1 id="remote-hosts">Remote hosts<a class="anchor" href="#remote-hosts" title="Permanent link">#</a></h1>
+<p>A target with <code>host: {ssh: ALIAS}</code> runs a producer on another machine over SSH. The machine needs
+<code>ssh</code>, <code>bash</code>, and Python 3.8 or later (for the <a href="run-format.html#the-host-helper">host helper</a>). <code>rsync</code> and
+<code>git</code> are used when they exist. Nothing needs root, and acadus-exp is never installed on the host.</p>
+<pre><code class="language-yaml"># .acadus/compute.yaml
+targets:
+  gpu-box:
+    host: {ssh: gpu-box}
+    workdir: /data/$USER/acadus
+    scheduler: direct
+    env: {kind: docker, image: ghcr.io/lab/train:2026-10, gpus: all}
+    data: {data/imagenet: /data/shared/imagenet}
+    sync: {exclude: [&quot;checkpoints/&quot;, &quot;*.ckpt&quot;]}
+</code></pre>
+<p><code>acadus-exp run train --target gpu-box</code> copies the code, starts the job detached, and returns when it
+ends (or at once with <code>--detach</code>). <code>status</code>, <code>logs</code>, and <code>cancel</code> work from any shell later, because the
+job's handle is in <code>.acadus/jobs/</code>. The commands and their JSON are those of <a href="running.html">Running a producer</a>.
+With <code>scheduler: {kind: slurm, ...}</code> the job goes through <code>sbatch</code> instead (see <a href="#slurm">Slurm</a>).
+The combinations of host, scheduler, and environment that were run against real machines are in the <a href="support.html">support matrix</a>.</p>
+<h2 id="the-connection">The connection<a class="anchor" href="#the-connection" title="Permanent link">#</a></h2>
+<p>The host uses the system <code>ssh</code>, so everything in <code>~/.ssh/config</code> applies to the alias: <code>HostName</code>, <code>User</code>,
+<code>ProxyJump</code>, <code>IdentityFile</code>, and the agent.</p>
+<ul>
+<li>One control connection (<code>ControlMaster=auto</code>, a socket in a private folder under <code>/tmp</code>, <code>ControlPersist</code> of 5 minutes) serves every call of a command, and the <code>ssh</code> that <code>rsync</code> starts. It is closed when the command ends.</li>
+<li><code>BatchMode=yes</code>: ssh never asks for a password, a passphrase, or a host key question. Load the key into <code>ssh-agent</code>, and connect once by hand so the host key is known (or set <code>StrictHostKeyChecking accept-new</code> for the host).</li>
+<li><code>ConnectTimeout=20</code>, and keep-alive probes every 15 seconds.</li>
+</ul>
+<p>A failure of the connection is a failure with a stable <code>code</code> and the last lines of ssh's own message:</p>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>host-unreachable</code></td>
+<td>the name does not resolve, the connection is refused or times out, or it closed during setup</td>
+</tr>
+<tr>
+<td><code>auth-failed</code></td>
+<td>the server refused every key (<code>Permission denied (publickey...)</code>)</td>
+</tr>
+<tr>
+<td><code>host-key</code></td>
+<td>the host key is unknown or changed</td>
+</tr>
+<tr>
+<td><code>ssh-missing</code></td>
+<td>no <code>ssh</code> on this machine</td>
+</tr>
+</tbody>
+</table>
+<p>A command that exits with status 255 on the host is not taken for a connection failure unless ssh's message says so.</p>
+<h2 id="what-a-run-does-on-a-remote-host">What a run does on a remote host<a class="anchor" href="#what-a-run-does-on-a-remote-host" title="Permanent link">#</a></h2>
+<ol>
+<li>Connects, expands the path settings on the host (<code>workdir</code>, <code>shared_path</code>, <code>data</code> targets), and checks that the helper's Python is 3.8 or later. A failure here leaves no record.</li>
+<li>Takes the producer's lock on this machine and claims the run id, as for a local run.</li>
+<li>Ships the code to <code>&lt;workdir&gt;/&lt;project&gt;/&lt;run id&gt;/code/</code> (below) and writes <code>&lt;run dir&gt;/code.json</code>.</li>
+<li>Asks the environment for its identity on the host, and wraps the command.</li>
+<li>Copies <code>acadus_helper.py</code> into the run directory and starts it detached with <code>helper_python</code> (default <code>python3</code>). The job runs in <code>code/</code> (or in <code>cwd</code> below it), with <code>ACADUS_PROJECT_ROOT</code> set to that folder.</li>
+<li>Finalizes when the job has ended: fetches <code>status.json</code>, the logs, and the declared artifacts that the job wrote, checks their hashes against the helper's, places the artifacts in the project at their declared paths, and writes the record.</li>
+</ol>
+<p>Only the declared artifacts and the two logs come back. Other files the job wrote stay in the code directory on the host.</p>
+<p>The record's <code>target.host</code> holds <code>kind</code> and the alias. The account, the port, and every path stay out of
+it. The record's <code>cwd</code> is the code directory on the host, and <code>host_name</code> is what <code>hostname</code> printed there.</p>
+<h3 id="run-directories">Run directories<a class="anchor" href="#run-directories" title="Permanent link">#</a></h3>
+<pre><code>&lt;workdir&gt;/&lt;project&gt;/
+  .acadus-sync.lock/        exists while a run copies its code
+  &lt;run id&gt;/
+    code/                   the run's own copy of the code
+    code.json               what was shipped; its presence says the copy is complete
+    dirty.patch             the uncommitted changes, when they were sent as a patch
+    acadus_helper.py  status.json  stdout.log  stderr.log
+</code></pre>
+<p>Each run has its own copy of the code. A finished run's code cannot change when a later run starts, which
+keeps it reproducible, and <code>code.json</code> and the record's commit and <code>patch_hash</code> say what it was. To keep the copies cheap,
+<code>rsync</code> runs with <code>--link-dest</code> to the newest earlier run whose copy is complete, so files that did not change are
+hard links and cost neither transfer nor space. A file that a patch changes is replaced by a private copy first, so a
+patch never reaches an earlier run through a link. Delete old run directories by hand when the disk fills; nothing
+needs them except <code>link-dest</code>, which looks only at the newest.</p>
+<p><code>&lt;project&gt;</code> is the name of the project folder, and may contain spaces.</p>
+<h2 id="code-shipping">Code shipping<a class="anchor" href="#code-shipping" title="Permanent link">#</a></h2>
+<p><code>code:</code> says how the code gets to the host. The default for an <code>ssh</code> host is <code>sync</code>.</p>
+<h3 id="code-sync"><code>code: sync</code><a class="anchor" href="#code-sync" title="Permanent link">#</a></h3>
+<p>The tree <strong>at the run's commit</strong> is copied, not the working tree: acadus-exp takes the committed files from
+<code>git archive HEAD</code> (of the project folder, which may be a subfolder of the repository) into a temporary folder and
+<code>rsync</code>s that. The alternative, a file list from <code>git ls-files</code> read from the working tree, would copy edits that no commit
+holds and could change while the copy runs. The archive's file times are the commit's time, so unchanged files
+compare equal between runs.</p>
+<p>Left out of the copy: <code>.acadus/</code>, <code>.git/</code>, <code>__pycache__/</code>, <code>*.pyc</code>, <code>.DS_Store</code>, the target's <code>sync.exclude</code> patterns
+(rsync syntax: <code>big/</code> matches a folder at any depth, <code>/data</code> only at the top), the paths of the <code>data</code> mappings, and the
+paths of the producer's own declared artifacts (outputs are not inputs), unless the producer also lists them in <code>inputs</code>.
+Folders that a declared artifact is written into are created, because git keeps no empty folders.</p>
+<p>A project outside git, or in a repository with no commit, is copied from the working tree (the files that git would not ignore, in a repository), with a warning. Such a run records no commit, so it cannot be reproduced from one.</p>
+<p><strong>The dirty state.</strong> What the run used that no commit holds is applied on top, by the rule of
+<a href="run-format.html#the-dirty-flag-and-the-patch-hash">Run format</a>: changes to tracked files, and the producer's own
+untracked or ignored files (the script, the declared inputs, and arguments that name files).</p>
+<ul>
+<li>Changes to tracked files are sent as <code>git diff --binary --full-index HEAD</code> of the project folder and applied on the host with <code>git apply</code>. The host must have <code>git</code>. Without it, or when <code>git apply</code> fails, the changed files are copied as they are and deleted files are removed.</li>
+<li>The producer's untracked own files are always copied as files.</li>
+<li>Afterwards the files that were sent are hashed on the host with the helper and compared with the local files, and a deleted file must be gone. A mismatch is retried as a file copy; if it remains, the run does not start (<code>sync-failed</code>).</li>
+</ul>
+<p><code>code.json</code> and the warnings of the run say which way was used (<code>git-apply</code> or <code>files</code>), and how many files.</p>
+<p>The patch hash in the record is computed over the whole repository, as the run format says, while the patch that is
+shipped covers the project folder and leaves out the paths above.</p>
+<h3 id="code-clone"><code>code: clone</code><a class="anchor" href="#code-clone" title="Permanent link">#</a></h3>
+<p><code>git clone</code> of the project's <code>origin</code> runs on the host, then <code>git checkout --detach COMMIT</code>, then the dirty state is applied as above (a
+subfolder project runs in the matching subfolder of the clone). The host needs access to the remote, for example a deploy
+key or an agent, and the commit has to be pushed. The URL travels over standard input, never in a command line, since it
+may hold a token. Failures say <code>clone-failed</code>: no <code>origin</code>, the host cannot read it, or the commit is not on it.</p>
+<h3 id="code-shared"><code>code: shared</code><a class="anchor" href="#code-shared" title="Permanent link">#</a></h3>
+<p>The host sees the project folder already. <code>shared_path</code> says where, and <code>shared_acknowledged: true</code> says it is the same
+path as here. Nothing is copied or patched, and runs write their files into that folder. The run directory with the helper and the logs
+is still under <code>workdir</code>.</p>
+<h2 id="the-lock">The lock<a class="anchor" href="#the-lock" title="Permanent link">#</a></h2>
+<p>A sync takes the lock directory <code>&lt;workdir&gt;/&lt;project&gt;/.acadus-sync.lock</code>, created with <code>mkdir</code>, which is atomic, so two
+runs on one host never choose a link source and copy at the same moment (this includes runs from two machines
+that use the same <code>workdir</code>). The run waits for the lock for up to 300 seconds and says whom it waits for; it fails with
+<code>sync-lock-held</code> after that. A lock older than 15 minutes is stale, and the next run takes it over with a warning. Remove the
+directory by hand when a copy was killed and you do not want to wait. The lock covers the copy and the patch only, not the run.</p>
+<h2 id="data-mappings">Data mappings<a class="anchor" href="#data-mappings" title="Permanent link">#</a></h2>
+<pre><code class="language-yaml">data: {data/imagenet: /data/shared/imagenet}
+</code></pre>
+<p>A project-relative path is mapped to a path on the host. Mapped data is never copied. The code directory gets a symbolic
+link at the project path, so a script that reads <code>data/imagenet/...</code> finds the host's data. A path that the project tracks is
+left out of the copy and replaced by the link. A mapped path that does not exist on the host gives a warning at the run and a <code>data:...</code> entry in <code>targets check</code>.</p>
+<p>A container environment gets each mapped host path mounted read-only at the same path, since the link inside the container must resolve.</p>
+<p>For the inputs hash, the helper hashes the files on the host (<code>--hash-files</code>, the same rule as the local hash). A path in
+<code>inputs</code> or in the arguments that lies under a mapped path counts, whether or not it exists locally. If the same bytes
+are in both places, the hash equals the local one. Globs in <code>inputs</code> are matched against the local project, so list a file
+under a mapped path by name.</p>
+<h2 id="environments">Environments<a class="anchor" href="#environments" title="Permanent link">#</a></h2>
+<p><code>bare</code>, <code>venv</code>, <code>uv</code>, <code>conda</code>, <code>modules</code>, <code>docker</code>, <code>podman</code>, and <code>apptainer</code> work on a remote host. Identity is probed on the host.</p>
+<ul>
+<li>A non-login SSH shell has a short <code>PATH</code>. The <code>uv</code> environment uses its <code>exe</code> setting, then <code>uv</code>, then <code>~/.local/bin/uv</code> and <code>~/.cargo/bin/uv</code>. The <code>conda</code> environment does the same: <code>exe</code>, then the tool on <code>PATH</code>, then the usual install folders (<code>~/miniforge3</code>, <code>~/miniconda3</code>, ...). <code>bare</code> takes an <code>interpreter</code> path. Set <code>exe</code> or <code>interpreter</code> when the program lives elsewhere.</li>
+<li>A relative <code>venv.path</code> or <code>uv.project</code> resolves against the run's own code directory, which holds only what the commit holds. Point <code>venv.path</code> at an environment that exists on the host, for example <code>~/envs/train</code>.</li>
+<li><code>~</code> and <code>$VAR</code> in the path settings of an environment are expanded by the host's shell.</li>
+<li>A <code>venv</code> extends the host's own <code>PATH</code> through a shell line before the command, since this machine does not know it.</li>
+</ul>
+<h2 id="slurm">Slurm<a class="anchor" href="#slurm" title="Permanent link">#</a></h2>
+<pre><code class="language-yaml">targets:
+  cluster:
+    host: {ssh: delftblue}
+    workdir: /scratch/$USER/acadus
+    scheduler: {kind: slurm, partition: compute-p1, account: my-account, time: &quot;04:00:00&quot;, cpus: 4, ntasks: 1, mem_per_cpu: 2G}
+    env: {kind: apptainer, image: &quot;docker://python:3.12-slim&quot;, cache: /scratch/$USER/sif}
+</code></pre>
+<p><code>run</code> ships the code as for any ssh target, writes <code>&lt;run dir&gt;/job.sbatch</code>, and runs <code>sbatch --parsable --export=ALL</code> on the host. The
+script holds the <code>#SBATCH</code> directives of the settings and one <code>exec</code> line that starts the <a href="run-format.html#the-host-helper">host
+helper</a> around the job's command. The helper writes <code>status.json</code>, the logs, and the hashes as for a
+<code>direct</code> run, so the record does not depend on the scheduler. The record's <code>job_id</code> is Slurm's.</p>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Directive</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>partition</code>, <code>account</code>, <code>qos</code>, <code>nodes</code></td>
+<td><code>--partition</code>, <code>--account</code>, <code>--qos</code>, <code>--nodes</code></td>
+</tr>
+<tr>
+<td><code>time</code></td>
+<td><code>--time</code>. Without it and with <code>--timeout S</code>, the limit is S plus the grace period and a minute, in whole minutes, so the helper records a timeout before Slurm stops the job</td>
+</tr>
+<tr>
+<td><code>cpus</code>, <code>ntasks</code></td>
+<td><code>--cpus-per-task</code>, <code>--ntasks</code></td>
+</tr>
+<tr>
+<td><code>mem</code>, <code>mem_per_cpu</code></td>
+<td><code>--mem</code>, <code>--mem-per-cpu</code> (some clusters, DelftBlue among them, refuse a job that sets neither it nor <code>ntasks</code>)</td>
+</tr>
+<tr>
+<td><code>gpus</code></td>
+<td><code>--gres=gpu:N</code> or <code>--gres=gpu:TYPE:N</code>; with <code>gpu_flag: gpus</code>, <code>--gpus=N</code></td>
+</tr>
+<tr>
+<td><code>extra</code></td>
+<td>each entry as an <code>#SBATCH</code> line, as written</td>
+</tr>
+<tr>
+<td><code>bin_dir</code></td>
+<td>where <code>sbatch</code>, <code>squeue</code>, <code>sacct</code>, <code>scancel</code>, and <code>sinfo</code> live, when the usual places do not hold them</td>
+</tr>
+<tr>
+<td>job name, output, error, working directory</td>
+<td><code>--job-name</code> is the run id; <code>--output</code> and <code>--error</code> are <code>slurm.out</code> and <code>slurm.err</code> in the run directory (the job's own output is in <code>stdout.log</code> and <code>stderr.log</code>); <code>--chdir</code> is the run directory</td>
+</tr>
+</tbody>
+</table>
+<p>The Slurm commands are looked for on the host and not assumed: <code>bin_dir</code>, then <code>command -v</code> in a non-login shell, then the usual
+install folders (<code>/usr/bin</code>, <code>/usr/local/bin</code>, <code>/opt/slurm/bin</code>, ...), then a login shell.</p>
+<h3 id="secrets">Secrets<a class="anchor" href="#secrets" title="Permanent link">#</a></h3>
+<p>Environment values (the target's <code>env_vars</code>, the producer's <code>env</code>, the parameters) never appear in the script, in a command line, or in a file
+on the host. They reach <code>sbatch</code> through its own environment, which the ssh host fills over standard input, and <code>--export=ALL</code> carries them
+into the job, as <code>export X=1; sbatch job.sh</code> does. The script lists only the names, in a comment. Slurm keeps a job's environment in the
+controller's state directory, which only the Slurm user reads. A site whose <code>sbatch</code> is wrapped in a way that drops the submission
+environment (a plugin that resets it) cannot receive the variables this way.</p>
+<h3 id="states">States<a class="anchor" href="#states" title="Permanent link">#</a></h3>
+<p><code>status</code> reads <code>status.json</code> and asks Slurm (<code>squeue</code>, then <code>sacct</code> for a job that <code>squeue</code> no longer lists).</p>
+<table>
+<thead>
+<tr>
+<th>Slurm state</th>
+<th>Run state</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PENDING, CONFIGURING, REQUEUED, REQUEUE_HOLD, REQUEUE_FED, RESV_DEL_HOLD, SPECIAL_EXIT</td>
+<td><code>queued</code>; the reason Slurm gives (<code>Priority</code>, <code>Resources</code>, <code>JobArrayTaskLimit</code>, ...) is <code>scheduler_detail</code> in <code>status</code></td>
+</tr>
+<tr>
+<td>RUNNING, COMPLETING, SUSPENDED, RESIZING, SIGNALING, STAGE_OUT, STOPPED</td>
+<td><code>running</code></td>
+</tr>
+<tr>
+<td>COMPLETED</td>
+<td><code>finished</code></td>
+</tr>
+<tr>
+<td>CANCELLED</td>
+<td><code>cancelled</code></td>
+</tr>
+<tr>
+<td>FAILED, TIMEOUT, OUT_OF_MEMORY, NODE_FAIL, BOOT_FAIL, PREEMPTED, DEADLINE, REVOKED</td>
+<td><code>failed</code>; TIMEOUT also sets <code>timed_out</code></td>
+</tr>
+<tr>
+<td>unknown to <code>squeue</code> and <code>sacct</code>, no final <code>status.json</code></td>
+<td><code>lost</code></td>
+</tr>
+</tbody>
+</table>
+<p>The record's <code>scheduler_state</code> holds the final Slurm state, and <code>status</code> shows the live one. The helper's final <code>status.json</code> decides the
+exit code, and Slurm adds what the helper cannot see:</p>
+<ul>
+<li>Slurm stops a job over its time limit with SIGTERM, which the helper records as <code>cancelled</code>. A <code>cancelled</code> file with no cancel request and the Slurm state TIMEOUT becomes <code>failed</code> with <code>timed_out: true</code>. The same applies to NODE_FAIL, BOOT_FAIL, PREEMPTED, and DEADLINE (without <code>timed_out</code>).</li>
+<li>A command killed for memory ends with exit code 137 and <code>scheduler_state: OUT_OF_MEMORY</code>, and the CLI's <code>reason</code> names the state.</li>
+<li>A job that Slurm lost track of before the helper wrote a final state is <code>failed</code> with the Slurm state when <code>sacct</code> knows it, and <code>lost</code> when it does not. Without accounting (<code>sacct</code> missing or disabled) a job that <code>squeue</code> has forgotten and that has no final <code>status.json</code> is <code>lost</code>.</li>
+<li>A job that completed in Slurm with no final <code>status.json</code> is <code>lost</code> (a shared file system can show the file late; the next <code>status</code> finalizes the run).</li>
+</ul>
+<p>A run in <code>queued</code> stays <code>queued</code> for as long as Slurm holds the job. <code>run</code> waits for it and <code>--detach</code> returns at once; neither fails
+for a long wait.</p>
+<h3 id="cancel">Cancel<a class="anchor" href="#cancel" title="Permanent link">#</a></h3>
+<p><code>cancel</code> writes <code>cancel.requested</code> in the run directory (so a later <code>status</code> can tell a requested stop from a Slurm one) and runs <code>scancel</code>.
+Slurm sends SIGTERM to the job, the helper stops the command's process group and records <code>cancelled</code>, and a job that is still pending
+leaves the queue at once. Cancelling twice is safe. After the grace period plus five seconds, <code>scancel --signal=KILL --full</code> ends what is left.</p>
+<h3 id="job-arrays-for-experiments">Job arrays for experiments<a class="anchor" href="#job-arrays-for-experiments" title="Permanent link">#</a></h3>
+<p>An experiment on a <code>slurm</code> target with more than one run starts them with one <code>sbatch --array=0-N-1%CONCURRENCY</code>, where <code>CONCURRENCY</code> is
+the experiment's <code>concurrency</code> (left out when it is as large as the array). Each task is a run of its own: its run directory with its
+copy of the code, its record (with <code>experiment_id</code> and <code>tests</code>), and the job id <code>ARRAY_TASK</code>. The array script lives in
+<code>&lt;workdir&gt;/&lt;project&gt;/array-&lt;first run id&gt;/</code> and picks the task's <code>task.sh</code> by <code>SLURM_ARRAY_TASK_ID</code>. <code>task.sh</code> exports what differs
+between tasks (the run id, the seed, the parameters) and starts the helper. What is the same for every task, secrets included, comes
+through sbatch's environment. <code>experiment status</code> shows each task's <code>job_id</code>, <code>scheduler_state</code>, and, for a queued task, <code>scheduler_detail</code>.
+<code>experiment cancel</code> runs one <code>scancel</code> for the array and then finalizes every run. One <code>squeue</code> and one <code>sacct</code> call answer for all the
+tasks of an array. Details: <a href="experiments.html#job-arrays-on-slurm">Experiments</a>.</p>
+<h2 id="apptainer">Apptainer<a class="anchor" href="#apptainer" title="Permanent link">#</a></h2>
+<pre><code class="language-yaml">env: {kind: apptainer, image: &quot;docker://python:3.12-slim&quot;, nv: true, cache: /scratch/$USER/sif, mounts: [&quot;/data/in:/in:ro&quot;]}
+</code></pre>
+<p>The command runs as <code>apptainer exec --cleanenv [--nv] --pwd /work --bind CODE:/work --bind RUN:/acadus/run ... IMAGE COMMAND</code> (<code>singularity</code>
+when there is no <code>apptainer</code>; <code>exe</code> names the program). The code directory is <code>/work</code>, the run directory is <code>/acadus/run</code>, <code>mounts</code> and
+the target's <code>data</code> mappings are bound (data at its own path, read-only), and <code>ACADUS_PROJECT_ROOT</code> is <code>/work</code> inside.</p>
+<ul>
+<li>Variables. <code>--cleanenv</code> drops the host environment, so the shell that starts the command copies each variable of the job into <code>APPTAINERENV_&lt;NAME&gt;</code> (<code>export APPTAINERENV_X="$X"</code>, with the value read at run time). No value is in a command line or a file. <code>SLURM_JOB_ID</code> and the other <code>SLURM_</code> variables listed in <code>environments/apptainer.py</code> pass through when set, and with <code>nv</code>, so do <code>CUDA_VISIBLE_DEVICES</code> and the like.</li>
+<li>Images. A <code>docker://</code> reference is resolved to its digest through the registry (an anonymous token, or <code>APPTAINER_DOCKER_USERNAME</code> and <code>APPTAINER_DOCKER_PASSWORD</code> of the host's environment), pulled once as <code>docker://REPO@DIGEST</code> with <code>apptainer pull</code> into <code>&lt;cache&gt;/sif/&lt;digest&gt;.sif</code>, and run from that file. A moved tag has a new digest and is pulled again; an unchanged one costs a registry call and no pull. The pull runs on the host while the run is prepared, before the record is <code>queued</code>. A <code>.sif</code> path (relative to the code directory) is used as it is. Other schemes (<code>library://</code>, <code>oras://</code>) are refused.</li>
+<li>Identity is <code>image=&lt;digest&gt;</code>: the registry digest for <code>docker://</code>, the sha256 of the file for a <code>.sif</code> (cached by path, size, and modification time in <code>&lt;cache&gt;/hash/</code>), and, when the registry cannot be asked, the sha256 of the pulled file (<code>digest_source: sif</code> in the details).</li>
+<li>Cache. <code>cache</code> (default <code>~/.cache/acadus-exp/apptainer</code>) holds <code>sif/</code>, <code>oci/</code> (<code>APPTAINER_CACHEDIR</code>), <code>tmp/</code> (<code>APPTAINER_TMPDIR</code>), and <code>hash/</code>. Put it on a fast, large file system of the cluster (<code>/scratch</code>), not in a quota-limited home.</li>
+<li>When neither <code>apptainer</code> nor <code>singularity</code> is on the host's login <code>PATH</code> (a <code>module load</code> in <code>setup</code> provides it at run time), identity uses the registry digest, nothing is pulled, and the job runs <code>docker://REPO@DIGEST</code> itself.</li>
+<li><code>--nv</code> needs the NVIDIA driver on the compute node. On a host without <code>squashfuse</code>, a SIF unpacks into a sandbox under <code>APPTAINER_TMPDIR</code> at every run, which is slow for large images.</li>
+</ul>
+<h2 id="modules">Modules<a class="anchor" href="#modules" title="Permanent link">#</a></h2>
+<pre><code class="language-yaml">env: {kind: modules, load: [2025, python/3.12], purge: true, inner: {kind: uv}}
+</code></pre>
+<p>Runs <code>module purge</code> (with <code>purge: true</code>), <code>module load ...</code>, and then the <code>inner</code> environment (<code>bare</code>, <code>venv</code>, <code>uv</code>, or <code>conda</code>). <code>module</code> is
+a shell function of login shells, so the shell that starts the command first sources the file that defines it. Detection takes <code>init</code> when set,
+else the first readable of <code>/etc/profile.d/lmod.sh</code>, <code>/usr/share/lmod/lmod/init/bash</code>, <code>/etc/profile.d/modules.sh</code>,
+<code>/usr/share/Modules/init/bash</code>, <code>/usr/share/modules/init/bash</code>, then <code>$MODULESHOME/init/bash</code> and <code>$LMOD_PKG/init/bash</code>, then <code>/etc/profile</code>
+when a login shell has <code>module</code>. After that <code>module --version</code> says whether it is Lmod ("Modules based on Lua") or Environment Modules
+("Modules Release"); both work, in <code>bash -l</code>, in a non-login ssh command, and inside an <code>sbatch</code> script.</p>
+<p>Identity is <code>modules=&lt;name/version,...&gt;</code> (the list <code>module -t list</code> prints after loading, sorted, so a module that pulls in others is
+included), then <code>python=</code> and <code>lock=</code> of the inner environment. The load order, the module system, and the inner kind are details. The inner
+environment is probed with the modules loaded, so a <code>python</code> or <code>uv</code> that a module provides is the one that is recorded and run.</p>
+<h2 id="reconnecting-and-long-jobs">Reconnecting and long jobs<a class="anchor" href="#reconnecting-and-long-jobs" title="Permanent link">#</a></h2>
+<p>A job lives on the host and survives the end of the connection, of <code>acadus-exp</code>, and of the IDE.</p>
+<ul>
+<li><code>run --detach</code> returns once the job is submitted (<code>queued</code> or <code>running</code>). <code>status RUN</code> from any later process asks the host, writes the record when the job has ended, and fetches the artifacts.</li>
+<li><code>status</code> and the other commands report a connection that cannot be made as a failure with the code <code>host-unreachable</code>, <code>auth-failed</code>, or <code>host-key</code>, and say that the job keeps running; the run is untouched and the command can be repeated.</li>
+<li><code>run</code> in wait mode keeps trying for 10 minutes (with growing pauses) when the connection drops while the job runs, and then fails with the same codes and the run id to resume with. A job that is pending for hours is <code>queued</code>, with Slurm's reason in <code>scheduler_detail</code>.</li>
+<li><code>acadus-exp status</code> without a run lists every run with a job file in <code>.acadus/jobs/</code>, finalizing those that ended, and <code>acadus-exp runs --active</code> lists the records that are <code>queued</code> or <code>running</code>.</li>
+<li>A run whose job Slurm no longer knows and that has no final <code>status.json</code> is <code>lost</code>; its job file stays, and a final <code>status.json</code> that turns up later moves the record on.</li>
+</ul>
+<h2 id="environment-variables-and-secrets">Environment variables and secrets<a class="anchor" href="#environment-variables-and-secrets" title="Permanent link">#</a></h2>
+<p>The values of the target's <code>env_vars</code> come from this process. They, and every other variable of the job, travel over the SSH
+connection's standard input and are exported there by a fixed loader (<code>bash -c 'IFS= read -r -d "" s; eval "$s"'</code>), so no value
+appears in a command line, here or on the host. The job's own command line holds no values either: the helper passes the
+environment on, and containers receive <code>-e NAME</code>. The values are never stored in the record or the job file.</p>
+<h2 id="files-and-rsync">Files and rsync<a class="anchor" href="#files-and-rsync" title="Permanent link">#</a></h2>
+<p>Folders and artifacts move with <code>rsync -a</code> over the same connection. The remote directory goes through <code>--rsync-path</code>
+and file names through a file list on standard input, so names with spaces, quotes, and <code>$</code> are safe on any rsync version.
+A single small file (the helper, the patch, <code>code.json</code>) goes through the connection with <code>cat</code>.</p>
+<p>When <code>rsync</code> is missing here or on the host, or the variable <code>ACADUS_EXP_NO_RSYNC</code> is set, <code>scp</code> does the copy, and the run
+prints a warning. <code>scp</code> cannot hard-link unchanged files, so every run copies the whole tree.</p>
+<h2 id="targets-check"><code>targets check</code><a class="anchor" href="#targets-check" title="Permanent link">#</a></h2>
+<p><code>acadus-exp targets check gpu-box</code> connects and reports: <code>connection</code>, <code>helper-python</code>, <code>rsync</code>, <code>git</code>, <code>workdir</code> (the directory is
+created and a file written and removed), <code>clone</code> (the host can read <code>origin</code>), <code>data:PATH</code> for each mapping, the checks of the scheduler (below), and the checks of the environment
+on the host.</p>
+<ul>
+<li><code>slurm</code>: <code>sbatch</code>, <code>squeue</code>, <code>scancel</code> (failures when missing), <code>sacct</code> (a warning when missing), <code>partition</code> (the configured one is in <code>sinfo</code>; without one, Slurm's default is named), <code>time</code> (within the partition's limit), <code>gpus</code> (the partition lists a <code>gpu</code> gres, and the type when one is set), and <code>account</code> (one of the user's accounts in <code>sacctmgr</code>, a warning when <code>sacctmgr</code> cannot tell).</li>
+<li><code>apptainer</code>: the program and its version, <code>cache</code> (writable), <code>image</code> (the digest the registry gives, or the file; a trivial <code>apptainer exec</code> of the cached image, or of a tiny one, shows that user namespaces or setuid mode work), <code>gpus</code> (<code>nvidia-smi</code> on the host) and <code>mounts</code>.</li>
+<li><code>modules</code>: <code>module-system</code> (which one and its init file), one <code>module:NAME</code> per module (it loads), and the checks of the inner environment. With no earlier run on the host, settings relative to the code directory are checked against the work directory, and a <code>code-dir</code> warning says so.</li>
+</ul>
+<h2 id="edge-cases">Edge cases<a class="anchor" href="#edge-cases" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Case</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Host unreachable, key refused, host key unknown</td>
+<td>failure with the code above, no record</td>
+</tr>
+<tr>
+<td>The connection drops while a job runs</td>
+<td>the job continues; the next <code>status</code> reconnects (a waiting <code>run</code> retries for 10 minutes). A run whose helper (or Slurm job) is gone and has no final status is <code>lost</code></td>
+</tr>
+<tr>
+<td>The connection drops while finalizing</td>
+<td>the command fails and the job file stays; the next <code>status</code> finalizes</td>
+</tr>
+<tr>
+<td>A fetched file's hash differs from the helper's</td>
+<td>the run is <code>failed</code> with the reason in its <code>.err</code>, and the file is not placed</td>
+</tr>
+<tr>
+<td>A declared artifact is missing on the host</td>
+<td>no entry in <code>outputs_hash</code></td>
+</tr>
+<tr>
+<td><code>helper_python</code> missing or older than 3.8</td>
+<td>failure <code>helper-python</code>, no record</td>
+</tr>
+<tr>
+<td>Another run holds the sync lock</td>
+<td>waits, then <code>sync-lock-held</code></td>
+</tr>
+<tr>
+<td>A script outside the project folder</td>
+<td>its files are not on the host; keep scripts inside the project</td>
+</tr>
+</tbody>
+</table>
+<h2 id="troubleshooting">Troubleshooting<a class="anchor" href="#troubleshooting" title="Permanent link">#</a></h2>
+<ul>
+<li><code>auth-failed</code>: run <code>ssh ALIAS true</code> by hand. <code>BatchMode</code> is on, so a passphrase-protected key must be in the agent (<code>ssh-add</code>).</li>
+<li><code>host-key</code>: connect once by hand, or add <code>StrictHostKeyChecking accept-new</code> for the host in <code>~/.ssh/config</code>.</li>
+<li><code>host-unreachable</code> from a machine behind a jump host: check that <code>ProxyJump</code> works with <code>ssh -G ALIAS</code>.</li>
+<li><code>sync-failed ... differs from the local files</code>: a file with unusual line endings or a filter (git attributes) changed on the way. The run stops before the job starts.</li>
+<li>The first run on a host copies everything; later runs copy only what changed, as long as <code>rsync</code> is on both sides.</li>
+<li><code>ls /tmp/acx-*</code> on this machine shows the control sockets of live commands; they are removed when a command ends.</li>
+</ul>
+  </article>
+  <nav class="pager"><a href="running.html"><span>previous</span>Running a producer</a><a href="support.html" style="text-align:right"><span>next</span>Support matrix</a></nav>
+</main>
+</div>
+</body>
+</html>

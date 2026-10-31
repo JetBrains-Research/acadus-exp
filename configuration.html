@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compute configuration#: acadus-exp</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="site.css">
+</head>
+<body class="">
+<div class="page">
+<nav class="rail" aria-label="Documentation">
+  <a class="brand" href="index.html"><span class="word">Acadus<span>.</span></span><span class="sub">acadus-exp 0.2.0 docs</span></a>
+  <a class="nav" href="index.html"><span class="n">01</span><span class="w">Overview</span></a>
+  <a class="nav" href="getting-started.html"><span class="n">02</span><span class="w">Getting started</span></a>
+  <a class="nav" href="artifacts.html"><span class="n">03</span><span class="w">Artifacts</span></a>
+  <a class="nav" href="manifest.html"><span class="n">04</span><span class="w">Manifest</span></a>
+  <a class="nav" href="configuration.html" aria-current="page"><span class="n">05</span><span class="w">Compute configuration</span></a>
+  <a class="nav" href="running.html"><span class="n">06</span><span class="w">Running a producer</span></a>
+  <a class="nav" href="remote.html"><span class="n">07</span><span class="w">Remote hosts</span></a>
+  <a class="nav" href="support.html"><span class="n">08</span><span class="w">Support matrix</span></a>
+  <a class="nav" href="experiments.html"><span class="n">09</span><span class="w">Experiments</span></a>
+  <a class="nav" href="trackers.html"><span class="n">10</span><span class="w">Trackers</span></a>
+  <a class="nav" href="cli.html"><span class="n">11</span><span class="w">Commands</span></a>
+  <a class="nav" href="mcp.html"><span class="n">12</span><span class="w">MCP server</span></a>
+  <a class="nav" href="run-format.html"><span class="n">13</span><span class="w">Run format</span></a>
+  <a class="nav" href="implementations.html"><span class="n">14</span><span class="w">Implementation records</span></a>
+  <a class="nav" href="architecture.html"><span class="n">15</span><span class="w">Architecture</span></a>
+  <div class="rail-foot"><a href="https://crispy-umbrella-o85wk21.pages.github.io/">Acadus plugin docs</a><br><a href="https://github.com/JetBrains-Research/acadus-exp">source on GitHub</a><br>MIT licensed</div>
+</nav>
+<main>
+  <article class="doc">
+    <div class="eyebrow"><b>Compute configuration</b><span>docs/configuration.md</span></div>
+    <h1 id="compute-configuration">Compute configuration<a class="anchor" href="#compute-configuration" title="Permanent link">#</a></h1>
+<p>A target says where and how a producer runs. Targets live in three YAML files, merged key by
+key. This page describes what <code>acadus-exp targets list</code>, <code>targets show</code>, and <code>targets check</code> read, and
+what <code>run</code> uses of it: hosts <code>local</code> and <code>ssh</code>, schedulers <code>direct</code> and <code>slurm</code>, the environments <code>bare</code>, <code>venv</code>,
+<code>uv</code>, <code>conda</code>, <code>modules</code>, <code>docker</code>, <code>podman</code>, and <code>apptainer</code>, and all three code modes (see <a href="running.html">Running a producer</a> and
+<a href="remote.html">Remote hosts</a>).</p>
+<h2 id="layers">Layers<a class="anchor" href="#layers" title="Permanent link">#</a></h2>
+<ol>
+<li><code>~/.config/acadus/compute.yaml</code> (<code>$XDG_CONFIG_HOME/acadus/compute.yaml</code> when that variable holds an absolute path): a person's own targets, for every project.</li>
+<li><code>.acadus/compute.yaml</code> (in git): the targets a project shares. Hosts appear only as <code>~/.ssh/config</code> aliases, and personal paths use <code>$USER</code> or are left to the next layer.</li>
+<li><code>.acadus/compute.local.yaml</code> (git-ignored): personal overrides for this project.</li>
+</ol>
+<p>Missing files are fine. A file that is not valid YAML or not a mapping is reported and left out.</p>
+<h3 id="merge-rules">Merge rules<a class="anchor" href="#merge-rules" title="Permanent link">#</a></h3>
+<ul>
+<li>Mappings merge recursively.</li>
+<li>A scalar or a list in a later layer replaces the earlier value. Lists are never concatenated.</li>
+<li>A later layer can replace a mapping with a scalar (<code>scheduler: direct</code>) or the reverse, and the later one wins whole.</li>
+<li><code>key: null</code> removes the key, with everything an earlier layer set under it. Use it to drop a setting that does not fit a changed <code>kind</code>.</li>
+</ul>
+<p><code>targets list</code> reports, for every key of a target, the layer that set it last.</p>
+<h2 id="the-file">The file<a class="anchor" href="#the-file" title="Permanent link">#</a></h2>
+<pre><code class="language-yaml">targets:
+  laptop:
+    host: local
+    scheduler: direct
+    env: {kind: uv}
+  gpu-box:
+    host: {ssh: gpu-box}
+    workdir: /data/$USER/acadus
+    scheduler: direct
+    env: {kind: docker, image: ghcr.io/lab/train:2026-10, gpus: all}
+  cluster:
+    host: {ssh: delftblue}
+    workdir: /scratch/$USER/acadus
+    code: sync
+    setup: [&quot;module load 2025 cuda/12.4&quot;]
+    scheduler: {kind: slurm, partition: gpu-a100, time: &quot;04:00:00&quot;, gpus: 1}
+    env: {kind: apptainer, image: &quot;docker://ghcr.io/lab/train:2026-10&quot;, cache: /scratch/$USER/sif}
+    data: {data/imagenet: /scratch/shared/imagenet}
+default: laptop
+</code></pre>
+<p>Top-level keys are <code>targets</code>, <code>default</code> (a target name), and <code>trackers</code> (<a href="trackers.html">Trackers</a>). A target is a host, a scheduler,
+an environment (<code>env</code>), and settings. The three nest: the scheduler starts the environment,
+which runs the producer.</p>
+<h2 id="host">Host<a class="anchor" href="#host" title="Permanent link">#</a></h2>
+<p><code>host: local</code> (the default), or <code>host: {ssh: ALIAS, user: ..., port: ...}</code>. <code>ssh</code> is an alias
+from <code>~/.ssh/config</code>, so ProxyJump, keys, and the agent work unchanged. The alias cannot hold
+spaces, start with <code>-</code>, or contain <code>@</code>. <code>user</code> and <code>port</code> are optional; in the shared project
+file they produce a warning, because they belong in <code>~/.ssh/config</code> or the local layer.</p>
+<h2 id="scheduler">Scheduler<a class="anchor" href="#scheduler" title="Permanent link">#</a></h2>
+<p><code>scheduler: direct</code> (the default) takes no settings. <code>scheduler: {kind: slurm, ...}</code> takes:</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>partition</code>, <code>account</code>, <code>qos</code></td>
+<td>strings without spaces</td>
+</tr>
+<tr>
+<td><code>time</code></td>
+<td>a quoted Slurm time: <code>M</code>, <code>M:S</code>, <code>H:M:S</code>, <code>D-H</code>, <code>D-H:M</code>, <code>D-H:M:S</code>. An unquoted <code>4:00:00</code> is read by YAML as a number and is rejected</td>
+</tr>
+<tr>
+<td><code>nodes</code>, <code>cpus</code>, <code>ntasks</code></td>
+<td>positive integers (<code>cpus</code> is <code>--cpus-per-task</code>)</td>
+</tr>
+<tr>
+<td><code>gpus</code></td>
+<td>a count, or <code>TYPE:COUNT</code> such as <code>a100:2</code></td>
+</tr>
+<tr>
+<td><code>mem</code>, <code>mem_per_cpu</code></td>
+<td>a size such as <code>32G</code>; a bare number is megabytes. Slurm takes one of the two, so both together are an error</td>
+</tr>
+<tr>
+<td><code>gpu_flag</code></td>
+<td><code>gres</code> (the default, <code>--gres=gpu:N</code>) or <code>gpus</code> (<code>--gpus=N</code>), for clusters that want the second form</td>
+</tr>
+<tr>
+<td><code>bin_dir</code></td>
+<td>the folder of <code>sbatch</code>, <code>squeue</code>, <code>sacct</code>, <code>scancel</code>, and <code>sinfo</code>, when they are not on <code>PATH</code> or in the usual install folders</td>
+</tr>
+<tr>
+<td><code>extra</code></td>
+<td>a list of extra directives, each one line, as written (a leading <code>#SBATCH</code> is added when missing)</td>
+</tr>
+</tbody>
+</table>
+<p>The settings become <code>#SBATCH</code> lines; <a href="remote.html#slurm">Remote hosts</a> lists them with the states, the secret handling, and job arrays.
+<code>slurm</code> on a local host is allowed and produces a warning: it needs <code>sbatch</code> on this machine, which <code>targets check</code> verifies.</p>
+<h2 id="environment">Environment<a class="anchor" href="#environment" title="Permanent link">#</a></h2>
+<p><code>env: {kind: ...}</code>, or a bare kind name when the kind needs no settings. Relative paths in
+<code>venv.path</code> and <code>uv.project</code> resolve against the run's code directory.</p>
+<table>
+<thead>
+<tr>
+<th>Kind</th>
+<th>Settings</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>bare</code></td>
+<td><code>interpreter</code> (default <code>python3</code>)</td>
+</tr>
+<tr>
+<td><code>venv</code></td>
+<td><code>path</code> (required), <code>requirements</code> (project-relative)</td>
+</tr>
+<tr>
+<td><code>uv</code></td>
+<td><code>python</code>, <code>project</code> (project-relative folder with <code>pyproject.toml</code> and <code>uv.lock</code>), <code>frozen</code>, <code>exe</code> (the <code>uv</code> program; on an ssh host <code>uv</code> on <code>PATH</code>, then <code>~/.local/bin/uv</code> and <code>~/.cargo/bin/uv</code> are tried without it)</td>
+</tr>
+<tr>
+<td><code>conda</code></td>
+<td>exactly one of <code>name</code> and <code>prefix</code>; <code>tool</code>: <code>conda</code>, <code>mamba</code>, or <code>micromamba</code>; <code>exe</code></td>
+</tr>
+<tr>
+<td><code>modules</code></td>
+<td><code>load</code> (required list), <code>purge</code>, <code>inner</code>, <code>init</code> (the shell file that defines <code>module</code>, when detection fails)</td>
+</tr>
+<tr>
+<td><code>docker</code>, <code>podman</code></td>
+<td><code>image</code> (required), <code>mounts</code>, <code>gpus</code>, <code>extra_args</code>, <code>pull</code>, <code>user</code></td>
+</tr>
+<tr>
+<td><code>apptainer</code></td>
+<td><code>image</code> (required: <code>docker://...</code> or a <code>.sif</code> path), <code>mounts</code>, <code>nv</code> or <code>gpus</code>, <code>cache</code>, <code>extra_args</code>, <code>exe</code> (the program, for <code>apptainer</code> or <code>singularity</code> outside <code>PATH</code>)</td>
+</tr>
+</tbody>
+</table>
+<p><code>mounts</code> entries are <code>SOURCE:/TARGET</code> or <code>SOURCE:/TARGET:ro|rw</code>. <code>gpus</code> is <code>all</code>, a count, a
+device list, or <code>false</code>; for apptainer, a truthy <code>gpus</code> means <code>nv: true</code>, and the two must
+agree when both are given.</p>
+<h3 id="built-environments-and-their-identity">Built environments and their identity<a class="anchor" href="#built-environments-and-their-identity" title="Permanent link">#</a></h3>
+<p>All eight kinds are built. <code>bare</code>, <code>venv</code>, <code>uv</code>, and <code>conda</code> report an identity of the form
+<code>lock=&lt;hash&gt;;python=&lt;version&gt;</code> (the <code>lock=</code> part only when known); a container (<code>docker</code>, <code>podman</code>, <code>apptainer</code>) reports <code>image=&lt;digest&gt;</code>;
+<code>modules</code> reports <code>lock=...;modules=&lt;list&gt;;python=...</code>. The identity
+enters the run record and the inputs hash (<a href="run-format.html#environment-identity">Run format</a>).</p>
+<ul>
+<li><code>bare</code> runs the configured <code>interpreter</code>, or <code>python3</code>, with nothing around it. Identity: the interpreter's version.</li>
+<li><code>venv</code> runs <code>&lt;path&gt;/bin/python</code> of an existing environment and puts <code>&lt;path&gt;/bin</code> first on <code>PATH</code>. A missing environment is an error. Identity: the version and the hash of <code>pip freeze</code> (or <code>uv pip freeze</code> for an environment without pip); the <code>requirements</code> file's hash stands in when neither runs.</li>
+<li>
+<p><code>uv</code> runs <code>uv run</code>. With a <code>uv.lock</code> in <code>project</code> (default the project root) it runs <code>uv run --frozen</code>, so uv installs what the lock says. <code>frozen: true</code> makes a missing lock an error. Without a lock, preparing the environment runs plain <code>uv run</code>, which resolves the dependencies and writes a <code>uv.lock</code> (when there is a <code>pyproject.toml</code>); the run is frozen to it and the identity holds its hash. Commit the lock for a reproducible identity. Identity: the hash of <code>uv.lock</code> and the Python version that <code>uv run</code> uses.</p>
+</li>
+<li>
+<p><code>conda</code> runs <code>&lt;exe&gt; run --no-capture-output -p PREFIX ...</code> (<code>-n NAME</code> for a <code>name</code>). <code>tool</code> picks <code>conda</code> (default), <code>mamba</code>, or <code>micromamba</code>, and <code>exe</code> gives the program when it is not on <code>PATH</code>. Without <code>exe</code>, acadus-exp looks on <code>PATH</code>, then at <code>CONDA_EXE</code> and <code>MAMBA_EXE</code>, then in <code>~/miniconda3</code>, <code>~/anaconda3</code>, <code>~/miniforge3</code>, <code>~/mambaforge</code>, and <code>/opt/conda</code>. <code>--no-capture-output</code> is passed to <code>conda</code> only; <code>mamba</code> and <code>micromamba</code> stream the output without it. A relative <code>prefix</code> resolves against the code directory. Identity: the Python version of the environment, and the hash of the normalised <code>conda list --explicit</code> (sorted package URLs with their builds, comment lines dropped) followed by the <code>name==version</code> lines of the packages pip installed (<code>--explicit</code> leaves those out). <code>conda env export --no-builds</code> was not chosen because it drops the builds and carries the environment's name and prefix. <code>targets check</code> reports a missing tool or environment.</p>
+</li>
+<li><code>docker</code> and <code>podman</code> run <code>&lt;tool&gt; run --rm</code>; see below.</li>
+</ul>
+<h3 id="containers-docker-and-podman">Containers: <code>docker</code> and <code>podman</code><a class="anchor" href="#containers-docker-and-podman" title="Permanent link">#</a></h3>
+<p>Settings: <code>image</code> (required, no spaces), <code>mounts</code>, <code>gpus</code>, <code>extra_args</code>, <code>pull</code>, and <code>user</code>.</p>
+<p>The host helper runs outside the container. It starts the <code>docker run</code> or <code>podman run</code> process as the job's command, so <code>status.json</code>, the logs, the output hashes, and cancel work as for every environment, and the host needs no Python in the image for them. Running the helper inside the container, for a host without <code>python3</code>, is not built.</p>
+<p>What the line contains:</p>
+<table>
+<thead>
+<tr>
+<th>Part</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>name</td>
+<td><code>acadus-&lt;run id&gt;</code>, with characters Docker rejects replaced by <code>_</code>, so a cancelled run's container can be removed</td>
+</tr>
+<tr>
+<td><code>--init</code></td>
+<td>a small init process as PID 1, which forwards SIGTERM; without it a command that installs no signal handler ignores the stop signal as PID 1</td>
+</tr>
+<tr>
+<td>code directory</td>
+<td>mounted at <code>/work</code>, which is also the working directory (<code>/work/&lt;cwd&gt;</code> when the producer sets <code>cwd</code>)</td>
+</tr>
+<tr>
+<td>run directory</td>
+<td>mounted at <code>/acadus/run</code>, and named by <code>ACADUS_RUN_DIR</code></td>
+</tr>
+<tr>
+<td><code>mounts</code></td>
+<td><code>SOURCE:/TARGET[:ro|rw]</code>; a relative or <code>~</code> source resolves against the code directory, a bare name is a named volume</td>
+</tr>
+<tr>
+<td>variables</td>
+<td><code>-e NAME</code> for each variable of the job (the producer's <code>env</code>, the parameters, the target's <code>env_vars</code>, <code>ACADUS_RUN_ID</code>, <code>ACADUS_PRODUCER_ID</code>, <code>ACADUS_SEED</code>), so values come from the process environment and never from the argument list. <code>ACADUS_PROJECT_ROOT</code> is <code>/work</code> inside</td>
+</tr>
+<tr>
+<td><code>extra_args</code></td>
+<td>appended as given, before the image. Use <code>--entrypoint</code> here for an image whose entrypoint is not a shell or interpreter, since the command's argv follows the image name</td>
+</tr>
+</tbody>
+</table>
+<p>The project folder is the only host path a container sees, so a producer must use paths relative to it. Outputs are written into the mounted code directory, where the artifact hashing finds them.</p>
+<p><strong>User mapping.</strong> <code>user</code> is <code>true</code> (the default), <code>false</code>, or <code>"UID:GID"</code>. For docker, the default adds <code>--user &lt;uid&gt;:&lt;gid&gt;</code> of the invoking user and <code>HOME=/tmp</code>, so files written to the mounted folders belong to that user and not to root. For podman, the default adds nothing: a rootless podman maps the invoking user to the container's root, which gives the same ownership. <code>false</code> adds no mapping. An explicit <code>"UID:GID"</code> adds <code>--user</code> (and <code>--userns=keep-id</code> for podman).</p>
+<p><strong>GPUs.</strong> <code>gpus</code> is <code>all</code>, a count, a device list (<code>0,1</code>), or <code>false</code>. Docker gets <code>--gpus all</code>, <code>--gpus 2</code>, or <code>--gpus "device=0,1"</code> and needs the NVIDIA Container Toolkit. Podman uses CDI: <code>--device nvidia.com/gpu=all</code>, or one <code>--device nvidia.com/gpu=N</code> per index (a count of 2 is devices 0 and 1); generate the CDI specification once with <code>nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml</code>. <code>targets check</code> warns, and does not fail, when no GPU support is found.</p>
+<p><strong>Pull policy.</strong> <code>pull: missing</code> (the default) pulls the image only when it is not present, <code>always</code> pulls on every run, and <code>never</code> fails when the image is not present. The pull happens while the run is being prepared, before the record is written as <code>queued</code>.</p>
+<p><strong>Identity.</strong> The image's content digest: the first repository digest, else the image id. It is read on every run, so a tag that moved gives a new identity. The run record's identity is <code>image=sha256:...</code>, as <a href="run-format.html#environment-identity">Run format</a> specifies. The Python version inside the image (<code>python3</code>, else <code>python</code>, one short <code>run</code> per digest) goes into the record's <code>details</code> and <code>env_signature</code>, and is cached in <code>$XDG_CACHE_HOME/acadus-exp/image-python.json</code> (default <code>~/.cache</code>). A python producer needs an image with Python; a <code>command</code> producer does not.</p>
+<p><strong><code>targets check</code>.</strong> The tool is present, the daemon answers (<code>docker info</code>; for podman, <code>podman info</code> with rootless or rootful reported), the image is present or the registry knows it (<code>manifest inspect</code>, a warning when it cannot tell), the GPU support when <code>gpus</code> is set, and the mount sources exist.</p>
+<p><strong>Cleanup.</strong> When a run is finalized, <code>docker rm -f &lt;name&gt;</code> (or <code>podman rm -f</code>) removes a container that a killed <code>run</code> process left behind, which happens when the grace period of a cancel or a timeout runs out.</p>
+<p><code>data</code> mappings of a target are mounted read-only at their own paths in the container (the code directory holds links to them).</p>
+<h3 id="apptainer">Apptainer<a class="anchor" href="#apptainer" title="Permanent link">#</a></h3>
+<p>Settings: <code>image</code>, <code>mounts</code>, <code>nv</code> or <code>gpus</code>, <code>cache</code>, <code>extra_args</code>, <code>exe</code>. The line is <code>apptainer exec --cleanenv [--nv] --pwd /work --bind ...</code>, with the
+code directory at <code>/work</code> and the run directory at <code>/acadus/run</code> as for docker. Variables pass by name through <code>APPTAINERENV_&lt;NAME&gt;</code> set in
+the shell that starts the command, so no value is in a command line. <code>docker://</code> images are resolved to a digest and pulled once into a cached
+SIF under <code>cache</code>; a <code>.sif</code> file is identified by its sha256. A truthy <code>gpus</code> means <code>nv: true</code>. See <a href="remote.html#apptainer">Remote hosts</a> for the
+cache layout, identity, and the checks.</p>
+<h3 id="modules">Modules<a class="anchor" href="#modules" title="Permanent link">#</a></h3>
+<p><code>modules</code> loads <code>load</code> (after <code>module purge</code> with <code>purge: true</code>) and runs <code>inner</code> (default <code>bare</code>; <code>venv</code>, <code>uv</code>, and <code>conda</code> also work). The shell
+that starts the command sources the file that defines <code>module</code> first, so it works in an <code>sbatch</code> script and a non-login ssh command, for Lmod and
+for Environment Modules. Identity includes the modules that <code>module list</code> reports after loading. See <a href="remote.html#modules">Remote hosts</a>.</p>
+<h3 id="why-modules-is-an-environment-and-setup-also-exists">Why <code>modules</code> is an environment and <code>setup</code> also exists<a class="anchor" href="#why-modules-is-an-environment-and-setup-also-exists" title="Permanent link">#</a></h3>
+<p><code>modules</code> is an environment kind, as in the plan, because the loaded modules are part of what
+the run used, and a run record can store them as the environment's identity. A <code>setup</code> line is
+opaque shell and cannot be recorded that way. <code>inner</code> (default <code>bare</code>; also <code>venv</code>, <code>uv</code>, or
+<code>conda</code>) says what runs once the modules are loaded, so Python from a module plus a virtual
+environment is <code>{kind: modules, load: [python/3.12], inner: {kind: venv, path: .venv}}</code>.
+Use <code>setup</code> for lines that do not describe the environment, such as the module that provides
+<code>apptainer</code> itself, or an <code>export</code>.</p>
+<h2 id="settings">Settings<a class="anchor" href="#settings" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>workdir</code></td>
+<td>Where runs live: <code>&lt;workdir&gt;/&lt;project&gt;/&lt;run id&gt;/</code>. Required for an ssh host. On a remote host it must be absolute, start with <code>~</code>, or start with a variable; a relative path is an error</td>
+</tr>
+<tr>
+<td><code>code</code></td>
+<td><code>sync</code> (rsync of the tree at the run's commit plus the dirty patch), <code>clone</code> (git clone at the commit), or <code>shared</code> (the host sees the same files). Default: <code>sync</code> for ssh, <code>shared</code> for local. <code>sync</code> and <code>clone</code> need a <code>workdir</code></td>
+</tr>
+<tr>
+<td><code>sync</code></td>
+<td><code>{exclude: [PATTERN, ...]}</code>: rsync-style patterns left out of a <code>code: sync</code> copy, in addition to <code>.acadus/</code>, <code>.git/</code>, <code>__pycache__/</code>, <code>*.pyc</code>, <code>.DS_Store</code>, the <code>data</code> paths, and the producer's declared outputs. <code>big/</code> matches a folder at any depth, <code>/data</code> only at the top. A warning with <code>code: shared</code></td>
+</tr>
+<tr>
+<td><code>helper_python</code></td>
+<td>The interpreter that runs the host helper on an ssh host (default <code>python3</code>); Python 3.8 or later, a program name or path without spaces</td>
+</tr>
+<tr>
+<td><code>shared_path</code></td>
+<td>With <code>code: shared</code> on an ssh host: where the project folder appears on the host</td>
+</tr>
+<tr>
+<td><code>shared_acknowledged</code></td>
+<td>With <code>code: shared</code> on an ssh host and no <code>shared_path</code>: <code>true</code> says the host sees the same path as this machine. One of the two is required</td>
+</tr>
+<tr>
+<td><code>setup</code></td>
+<td>Shell lines run before the environment starts; a single string is one line</td>
+</tr>
+<tr>
+<td><code>env_vars</code></td>
+<td>A list of variable names to pass through. Values are never stored in configuration or in a resolved target; a mapping is an error</td>
+</tr>
+<tr>
+<td><code>data</code></td>
+<td>Inputs that already live on the host: project-relative path to absolute host path. Keys cannot be absolute, start with <code>~</code> or <code>$</code>, or contain <code>..</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="variables">Variables<a class="anchor" href="#variables" title="Permanent link">#</a></h2>
+<p><code>$USER</code>, <code>${USER}</code>, and other <code>$VAR</code> or <code>${VAR}</code> references in string settings are expanded
+when the target is resolved, for the machine that will use them:</p>
+<ul>
+<li>Local host: variables set in the local environment are replaced, and <code>$USER</code> is the local user. A variable that is not set stays as written and produces a warning.</li>
+<li>ssh host: <code>$USER</code> becomes the SSH user when it is known, which means <code>host.user</code> is set. When it is not known, <code>$USER</code> stays as written, and the remote shell expands it to the remote account when a command uses the path. Every other variable stays as written, because the local environment says nothing about the remote one.</li>
+<li><code>${VAR:-x}</code> and other shell forms stay as written.</li>
+<li><code>setup</code>, scheduler <code>extra</code>, and container <code>extra_args</code> are never expanded, since the shell that runs them does it. <code>host</code> is never expanded.</li>
+</ul>
+<p>An implementation that uses a path setting on a remote host must therefore pass it to the
+remote shell in a form that allows variable expansion.</p>
+<h2 id="trackers">Trackers<a class="anchor" href="#trackers" title="Permanent link">#</a></h2>
+<pre><code class="language-yaml">trackers:
+  mlflow: {tracking_uri: https://mlflow.example.org, experiment_name: lr-study, artifacts: false, enabled: true}
+</code></pre>
+<p>The <code>trackers</code> block names the experiment trackers that finished runs are mirrored to. It merges across the layers like the rest of the
+file. The options of <code>mlflow</code> are <code>tracking_uri</code>, <code>experiment_name</code>, <code>artifacts</code>, <code>enabled</code>, <code>timeout</code>, and <code>retries</code>; <a href="trackers.html">Trackers</a>
+describes them. Credentials never go in the file: a <code>token</code>, <code>password</code>, or similar key, or a password inside <code>tracking_uri</code>, is an error and the
+tracker is left out. A kind that a package adds accepts any option.</p>
+<h2 id="validation">Validation<a class="anchor" href="#validation" title="Permanent link">#</a></h2>
+<p>Every target is checked when the configuration loads. A problem has a severity, the file,
+the target name, and the field. A target with an error is listed as invalid and cannot be
+resolved; warnings do not block it.</p>
+<p>Errors: unknown keys (with a suggestion when one is close), unknown host, scheduler, or
+environment kinds, a missing <code>image</code>, <code>path</code>, <code>load</code>, or alias, malformed mounts, times,
+sizes, and ports, a relative <code>workdir</code> or cache or conda prefix on an ssh host, a missing
+<code>workdir</code> on an ssh host, <code>code: shared</code> on an ssh host without <code>shared_path</code> or
+<code>shared_acknowledged</code>, <code>shared_path</code> without <code>code: shared</code>, <code>data</code> keys that are not
+project-relative, a malformed <code>sync</code> or <code>helper_python</code>, <code>env_vars</code> given values, a <code>trackers</code> option that is unknown, mistyped, or a credential, <code>modules</code> nested in <code>modules</code>, a container kind
+inside <code>modules</code>, <code>mem</code> together with <code>mem_per_cpu</code>, and a line break in a Slurm <code>extra</code> entry.</p>
+<p>Warnings: <code>slurm</code> on a local host, <code>docker</code> or <code>podman</code> under <code>slurm</code>, <code>modules</code> on a local
+host, <code>user</code> or <code>port</code> in the shared project file, a variable that is not set locally.</p>
+<p><code>acadus-exp targets check</code> runs these static checks and the checks against this machine
+(interpreter, <code>uv</code>, virtual environment, writable <code>workdir</code>). For an ssh host it connects and runs the
+checks on the host (connection, helper Python, <code>rsync</code>, <code>git</code>, <code>workdir</code>, data paths, the scheduler, the environment); see
+<a href="remote.html#targets-check">Remote hosts</a>. A <code>slurm</code> target checks the Slurm commands, the partition, the account, the time limit, and the GPUs.</p>
+<p>Kinds that a plugin adds through the <a href="architecture.html">registry</a> are accepted and their
+settings are kept as given, without field checks.</p>
+  </article>
+  <nav class="pager"><a href="manifest.html"><span>previous</span>Manifest</a><a href="running.html" style="text-align:right"><span>next</span>Running a producer</a></nav>
+</main>
+</div>
+</body>
+</html>

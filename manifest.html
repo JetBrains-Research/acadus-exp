@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The manifest#: acadus-exp</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="site.css">
+</head>
+<body class="">
+<div class="page">
+<nav class="rail" aria-label="Documentation">
+  <a class="brand" href="index.html"><span class="word">Acadus<span>.</span></span><span class="sub">acadus-exp 0.2.0 docs</span></a>
+  <a class="nav" href="index.html"><span class="n">01</span><span class="w">Overview</span></a>
+  <a class="nav" href="getting-started.html"><span class="n">02</span><span class="w">Getting started</span></a>
+  <a class="nav" href="artifacts.html"><span class="n">03</span><span class="w">Artifacts</span></a>
+  <a class="nav" href="manifest.html" aria-current="page"><span class="n">04</span><span class="w">Manifest</span></a>
+  <a class="nav" href="configuration.html"><span class="n">05</span><span class="w">Compute configuration</span></a>
+  <a class="nav" href="running.html"><span class="n">06</span><span class="w">Running a producer</span></a>
+  <a class="nav" href="remote.html"><span class="n">07</span><span class="w">Remote hosts</span></a>
+  <a class="nav" href="support.html"><span class="n">08</span><span class="w">Support matrix</span></a>
+  <a class="nav" href="experiments.html"><span class="n">09</span><span class="w">Experiments</span></a>
+  <a class="nav" href="trackers.html"><span class="n">10</span><span class="w">Trackers</span></a>
+  <a class="nav" href="cli.html"><span class="n">11</span><span class="w">Commands</span></a>
+  <a class="nav" href="mcp.html"><span class="n">12</span><span class="w">MCP server</span></a>
+  <a class="nav" href="run-format.html"><span class="n">13</span><span class="w">Run format</span></a>
+  <a class="nav" href="implementations.html"><span class="n">14</span><span class="w">Implementation records</span></a>
+  <a class="nav" href="architecture.html"><span class="n">15</span><span class="w">Architecture</span></a>
+  <div class="rail-foot"><a href="https://crispy-umbrella-o85wk21.pages.github.io/">Acadus plugin docs</a><br><a href="https://github.com/JetBrains-Research/acadus-exp">source on GitHub</a><br>MIT licensed</div>
+</nav>
+<main>
+  <article class="doc">
+    <div class="eyebrow"><b>Manifest</b><span>docs/manifest.md</span></div>
+    <h1 id="the-manifest">The manifest<a class="anchor" href="#the-manifest" title="Permanent link">#</a></h1>
+<p><code>.acadus/manifest.yaml</code> declares the project's producers and their artifacts. Version 1 is
+defined by the Acadus plugin. Version 2 is a superset that adds how a producer runs, its
+parameters, and its default target. acadus-exp reads both into one model
+(<code>acadus_exp.manifest</code>).</p>
+<pre><code class="language-yaml">version: 2          # 1 or 2
+project: my-paper   # optional
+producers: []
+</code></pre>
+<h2 id="version-1-compatibility">Version 1 compatibility<a class="anchor" href="#version-1-compatibility" title="Permanent link">#</a></h2>
+<p>The reader accepts what the plugin's parser accepts, with the same defaults and the same
+problem messages. A malformed entry is skipped and reported, and the rest of the file still
+loads:</p>
+<ul>
+<li>a producer that is not a map, or lacks <code>id</code> or <code>script</code>, is skipped;</li>
+<li>an artifact without <code>id</code>, with an invalid <code>kind</code>, or without <code>path</code> is skipped;</li>
+<li>a <code>tests</code> entry with a bad idea id, version, or knowledge base id is skipped, and at most 100 entries are used;</li>
+<li>a duplicate producer id (the later declaration wins) and a duplicate artifact id are reported;</li>
+<li>a version other than 1 or 2 is reported, and parsing goes on.</li>
+</ul>
+<p>Optional fields have the plugin's defaults: <code>interpreter</code> is <code>project</code>, <code>inputs</code> accepts a
+single string, and values in <code>env</code> are turned into strings. The reader reads the manifest
+file only. It does not merge run records the way the plugin does.</p>
+<p>The plugin reads version 1 only. It learns version 2 in a later task, so a manifest that has
+been migrated is not valid for the current plugin. Run <code>acadus-exp manifest migrate</code> once the
+plugin side is ready.</p>
+<h2 id="producer-fields">Producer fields<a class="anchor" href="#producer-fields" title="Permanent link">#</a></h2>
+<p>Fields of version 1 keep their meaning: <code>id</code>, <code>script</code>, <code>interpreter</code>, <code>args</code>, <code>env</code>, <code>cwd</code>,
+<code>inputs</code>, <code>artifacts</code>, <code>values</code>, and <code>tests</code> (see the plugin's manifest documentation).
+Version 2 adds:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>run</code></td>
+<td>map</td>
+<td>none</td>
+<td>How the producer runs; see below. Replaces <code>script</code></td>
+</tr>
+<tr>
+<td><code>params</code></td>
+<td>map</td>
+<td><code>{}</code></td>
+<td>Declared parameters</td>
+</tr>
+<tr>
+<td><code>target</code></td>
+<td>string</td>
+<td>none</td>
+<td>Default target, a name from the <a href="configuration.html">compute configuration</a></td>
+</tr>
+<tr>
+<td><code>params_style</code></td>
+<td><code>args</code>, <code>env</code>, or <code>both</code></td>
+<td><code>both</code></td>
+<td>How parameters reach the command</td>
+</tr>
+</tbody>
+</table>
+<p><code>script:</code> stays valid and means <code>run: {kind: python, script: ...}</code>, with <code>interpreter</code> and
+<code>args</code> at the producer level. Giving both <code>script</code> and <code>run</code> is a problem. With <code>run</code>, the
+fields <code>interpreter</code> and <code>args</code> go inside it; at the producer level they are a problem.</p>
+<h3 id="the-run-block">The run block<a class="anchor" href="#the-run-block" title="Permanent link">#</a></h3>
+<p><code>kind: python</code> takes <code>script</code> (required), <code>interpreter</code> (default <code>project</code>), and <code>args</code>:</p>
+<pre><code class="language-yaml">run: {kind: python, script: scripts/train.py, interpreter: .venv/bin/python, args: [--fast]}
+</code></pre>
+<p><code>kind: command</code> takes exactly one of <code>argv</code> (a list) and <code>shell</code> (a string that runs with <code>bash -c</code>):</p>
+<pre><code class="language-yaml">run: {kind: command, argv: [./eval.sh, --full]}
+run: {kind: command, shell: &quot;make data &amp;&amp; python prep.py&quot;}
+</code></pre>
+<p>An unknown field in a run block is a problem, because a misspelled field would otherwise be
+dropped without notice. Other kinds (from a runner plugin) are accepted when the registry
+offers them, and their fields are kept as given.</p>
+<h3 id="parameters">Parameters<a class="anchor" href="#parameters" title="Permanent link">#</a></h3>
+<pre><code class="language-yaml">params:
+  lr: {default: 0.1}                         # type float, from the default
+  epochs: {default: 10, type: int}
+  model: {default: small, choices: [small, large]}
+  seed: 7                                    # a bare value is the default
+  tag: {type: str}                           # no default: a value is required
+</code></pre>
+<p>A declaration has <code>default</code>, <code>type</code> (<code>int</code>, <code>float</code>, <code>str</code>, <code>bool</code>; inferred from the default,
+<code>str</code> without one), <code>choices</code>, and <code>description</code>. Defaults and choices are checked against the
+type when the manifest loads. YAML reads an unquoted <code>1</code> as an int, so quote a string default
+that looks like a number.</p>
+<p><code>resolve_params(producer, overrides)</code> turns <code>--param name=value</code> strings into typed values.
+Strings are coerced (<code>bool</code> accepts <code>true</code>, <code>false</code>, <code>yes</code>, <code>no</code>, <code>on</code>, <code>off</code>, <code>1</code>, <code>0</code>;
+<code>int</code> and <code>float</code> reject text and non-finite numbers). An unknown name, a bad value, a value
+outside <code>choices</code>, and a missing required value are all reported together. The result is sorted
+by name, so the same input always gives the same command line.</p>
+<h3 id="how-parameters-reach-the-command">How parameters reach the command<a class="anchor" href="#how-parameters-reach-the-command" title="Permanent link">#</a></h3>
+<p><code>params_style: args</code> appends <code>--name value</code> after the producer's own arguments (as two
+arguments, so a value with spaces stays one). <code>env</code> sets <code>ACADUS_PARAM_&lt;NAME&gt;</code> (upper-cased).
+<code>both</code>, the default, does both. Booleans print as <code>true</code> and <code>false</code>.</p>
+<p><code>both</code> is the default because environment variables cannot break a script that ignores them,
+and the artifact helper can record them. A script that does not parse arguments should set
+<code>params_style: env</code>. For a <code>shell</code> command, the arguments become the shell string's positional
+parameters (<code>"$@"</code>).</p>
+<h2 id="checking-and-migrating">Checking and migrating<a class="anchor" href="#checking-and-migrating" title="Permanent link">#</a></h2>
+<pre><code class="language-sh">acadus-exp manifest check            # problems as JSON, exit 1 when there are errors
+acadus-exp manifest migrate --dry-run
+acadus-exp manifest migrate
+</code></pre>
+<p>Migration changes the <code>version:</code> line from 1 to 2 and nothing else. Every version 1 field keeps
+its meaning in version 2 and <code>script:</code> stays valid, so comments, key order, and layout stay as
+they are, and the migration needs no round-trip YAML library. A file whose version line cannot
+be found (for example a top-level flow mapping) is refused with a request to edit it by hand.</p>
+<p>The JSON Schema for version 2 is <code>src/acadus_exp/schema/manifest-2.schema.json</code>.</p>
+  </article>
+  <nav class="pager"><a href="artifacts.html"><span>previous</span>Artifacts</a><a href="configuration.html" style="text-align:right"><span>next</span>Compute configuration</a></nav>
+</main>
+</div>
+</body>
+</html>

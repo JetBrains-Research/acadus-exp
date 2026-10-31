@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Support matrix#: acadus-exp</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="site.css">
+</head>
+<body class="">
+<div class="page">
+<nav class="rail" aria-label="Documentation">
+  <a class="brand" href="index.html"><span class="word">Acadus<span>.</span></span><span class="sub">acadus-exp 0.2.0 docs</span></a>
+  <a class="nav" href="index.html"><span class="n">01</span><span class="w">Overview</span></a>
+  <a class="nav" href="getting-started.html"><span class="n">02</span><span class="w">Getting started</span></a>
+  <a class="nav" href="artifacts.html"><span class="n">03</span><span class="w">Artifacts</span></a>
+  <a class="nav" href="manifest.html"><span class="n">04</span><span class="w">Manifest</span></a>
+  <a class="nav" href="configuration.html"><span class="n">05</span><span class="w">Compute configuration</span></a>
+  <a class="nav" href="running.html"><span class="n">06</span><span class="w">Running a producer</span></a>
+  <a class="nav" href="remote.html"><span class="n">07</span><span class="w">Remote hosts</span></a>
+  <a class="nav" href="support.html" aria-current="page"><span class="n">08</span><span class="w">Support matrix</span></a>
+  <a class="nav" href="experiments.html"><span class="n">09</span><span class="w">Experiments</span></a>
+  <a class="nav" href="trackers.html"><span class="n">10</span><span class="w">Trackers</span></a>
+  <a class="nav" href="cli.html"><span class="n">11</span><span class="w">Commands</span></a>
+  <a class="nav" href="mcp.html"><span class="n">12</span><span class="w">MCP server</span></a>
+  <a class="nav" href="run-format.html"><span class="n">13</span><span class="w">Run format</span></a>
+  <a class="nav" href="implementations.html"><span class="n">14</span><span class="w">Implementation records</span></a>
+  <a class="nav" href="architecture.html"><span class="n">15</span><span class="w">Architecture</span></a>
+  <div class="rail-foot"><a href="https://crispy-umbrella-o85wk21.pages.github.io/">Acadus plugin docs</a><br><a href="https://github.com/JetBrains-Research/acadus-exp">source on GitHub</a><br>MIT licensed</div>
+</nav>
+<main>
+  <article class="doc">
+    <div class="eyebrow"><b>Support matrix</b><span>docs/support.md</span></div>
+    <h1 id="support-matrix">Support matrix<a class="anchor" href="#support-matrix" title="Permanent link">#</a></h1>
+<p>This page lists which combinations of host, scheduler, and environment are supported and
+where each was tested against a real machine. A supported combination has a live test in
+<code>tests/test_matrix.py</code>. The test runs one small producer (it writes a JSON value and a tiny
+figure) and checks that the run is <code>finished</code>, that its record validates against
+<code>run-record-2.schema.json</code>, that the fetched outputs hash like the declared artifacts, that the
+environment identity has the expected kind, and that <code>acadus-exp export</code> writes an export that
+validates against <code>acadus-run-2.schema.json</code>. For each scheduler it also runs a producer that
+exits with code 3 (the run must be <code>failed</code> with that exit code) and a producer that is cancelled
+while it runs (the run must be <code>cancelled</code>).</p>
+<p>The runs below happened on 2026-10-31 with acadus-exp 0.1.0. Hosts and tool versions:</p>
+<table>
+<thead>
+<tr>
+<th>Name</th>
+<th>What it is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>This machine</td>
+<td>macOS on Apple silicon, Docker 29.9.2 (Docker Desktop), uv 0.11.2</td>
+</tr>
+<tr>
+<td><code>werver-test</code></td>
+<td>Linux x86_64 over ssh; an account without sudo and without Docker. Single-node Slurm 25.11.2 (partitions <code>cpu</code> and <code>gpu</code>), Apptainer 1.4.5, rootless Podman 5.7.0, Lmod with the module <code>acadus-test/1.0</code>, uv 0.13.6 in <code>~/.local/bin</code>, conda 26.9.4 in <code>~/miniforge3</code>, Python 3.14.4</td>
+</tr>
+<tr>
+<td><code>werver</code></td>
+<td>Linux x86_64 over ssh with Docker 29.9.1 and the NVIDIA container toolkit 1.20.1</td>
+</tr>
+</tbody>
+</table>
+<h2 id="matrix">Matrix<a class="anchor" href="#matrix" title="Permanent link">#</a></h2>
+<p>"Live" means the combination ran against that host in the test. A cell with a dash is not a
+supported combination.</p>
+<table>
+<thead>
+<tr>
+<th>Host</th>
+<th>Scheduler</th>
+<th>Environment</th>
+<th>Live test</th>
+<th>Date</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>local</td>
+<td>direct</td>
+<td>bare</td>
+<td>passed</td>
+<td>2026-10-31</td>
+</tr>
+<tr>
+<td>local</td>
+<td>direct</td>
+<td>venv</td>
+<td>passed</td>
+<td>2026-10-31</td>
+</tr>
+<tr>
+<td>local</td>
+<td>direct</td>
+<td>uv</td>
+<td>passed</td>
+<td>2026-10-31</td>
+</tr>
+<tr>
+<td>local</td>
+<td>direct</td>
+<td>docker</td>
+<td>passed (this machine)</td>
+<td>2026-10-31</td>
+</tr>
+<tr>
+<td>ssh (<code>werver-test</code>)</td>
+<td>direct</td>
+<td>bare</td>
+<td>passed</td>
+<td>2026-10-31</td>
+</tr>
+<tr>
+<td>ssh (<code>werver-test</code>)</td>
+<td>direct</td>
+<td>venv</td>
+<td>passed</td>
+<td>2026-10-31</td>
+</tr>
+<tr>
+<td>ssh (<code>werver-test</code>)</td>
+<td>direct</td>
+<td>uv</td>
+<td>passed</td>
+<td>2026-10-31</td>
+</tr>
+<tr>
+<td>ssh (<code>werver-test</code>)</td>
+<td>direct</td>
+<td>conda</td>
+<td>passed</td>
+<td>2026-10-31</td>
+</tr>
+<tr>
+<td>ssh (<code>werver-test</code>)</td>
+<td>direct</td>
+<td>modules (inner <code>uv</code>)</td>
+<td>passed</td>
+<td>2026-10-31</td>
+</tr>
+<tr>
+<td>ssh (<code>werver-test</code>)</td>
+<td>direct</td>
+<td>podman (rootless)</td>
+<td>passed</td>
+<td>2026-10-31</td>
+</tr>
+<tr>
+<td>ssh (<code>werver-test</code>)</td>
+<td>direct</td>
+<td>apptainer</td>
+<td>passed</td>
+<td>2026-10-31</td>
+</tr>
+<tr>
+<td>ssh (<code>werver-test</code>)</td>
+<td>slurm</td>
+<td>bare</td>
+<td>passed</td>
+<td>2026-10-31</td>
+</tr>
+<tr>
+<td>ssh (<code>werver-test</code>)</td>
+<td>slurm</td>
+<td>uv</td>
+<td>passed</td>
+<td>2026-10-31</td>
+</tr>
+<tr>
+<td>ssh (<code>werver-test</code>)</td>
+<td>slurm</td>
+<td>conda</td>
+<td>passed</td>
+<td>2026-10-31</td>
+</tr>
+<tr>
+<td>ssh (<code>werver-test</code>)</td>
+<td>slurm</td>
+<td>modules (inner <code>uv</code>)</td>
+<td>passed</td>
+<td>2026-10-31</td>
+</tr>
+<tr>
+<td>ssh (<code>werver-test</code>)</td>
+<td>slurm</td>
+<td>apptainer</td>
+<td>passed</td>
+<td>2026-10-31</td>
+</tr>
+<tr>
+<td>ssh (<code>werver</code>)</td>
+<td>direct</td>
+<td>docker</td>
+<td>passed</td>
+<td>2026-10-31</td>
+</tr>
+<tr>
+<td>ssh (<code>werver</code>)</td>
+<td>direct</td>
+<td>docker with <code>gpus: all</code> (<code>nvidia-smi -L</code> lists the GPU)</td>
+<td>passed</td>
+<td>2026-10-31</td>
+</tr>
+</tbody>
+</table>
+<p>Each scheduler also has a failing run and a cancelled run in the live test: local with <code>direct</code>,
+<code>werver-test</code> with <code>direct</code>, <code>werver-test</code> with <code>slurm</code>, and <code>werver</code> with <code>direct</code> and docker. On
+Slurm the cancelled run ends with the Slurm state <code>CANCELLED</code>.</p>
+<p>Other live tests (<code>tests/test_live.py</code>) cover what the matrix does not: a Slurm job over its memory
+(<code>OUT_OF_MEMORY</code>), a one-minute time limit (<code>TIMEOUT</code>), a queued job with Slurm's reason, a GPU job,
+Apptainer with <code>nv</code>, a data mapping inside Podman and Docker, a 2x2 sweep as one job array, and
+<code>status</code> from a new process after <code>--detach</code>.</p>
+<h2 id="phase-3-acceptance-sweep">Phase 3 acceptance sweep<a class="anchor" href="#phase-3-acceptance-sweep" title="Permanent link">#</a></h2>
+<p><code>tests/test_acceptance.py</code> (marker <code>live</code>) is the "done when" check of the plan's Phase 3. It ran on <code>werver-test</code> on 2026-10-31
+with acadus-exp 0.2.0 and acadus-kb 2.0.0 (origin/main at the time, in a throwaway worktree with its own virtual environment; the knowledge
+base was a scratch one made with <code>acadus-kb init</code>). One experiment, <code>lr-sweep</code>, tests one idea version (<code>&lt;idea&gt;@1</code>) with 3 configurations
+(<code>lr</code> 0.1, 0.2, 0.3) times 5 seeds on a <code>slurm</code> target (partition <code>cpu</code>, 1 CPU, 1 GB, 5 minutes) with a <code>uv</code> environment and <code>concurrency: 5</code>.
+The test checks that:</p>
+<ul>
+<li>all 15 runs are <code>finished</code> with the Slurm state <code>COMPLETED</code> and validate against <code>run-record-2.schema.json</code>, and the sweep was one job array (<code>--array=0-14%5</code>);</li>
+<li><code>experiment compare</code> gives <code>n</code> of 5 for each configuration and the expected means, and <code>experiment aggregate</code> writes the aggregate and its record;</li>
+<li>the 15 runs are in a local MLflow file store as one experiment, each with its tags, parameters, and metrics;</li>
+<li><code>experiment export</code> and the printed <code>acadus-kb ideation result add</code> command record one result that cites all 15 runs, with the experiment bundle, and <code>result show</code> returns 15 runs and 3 aggregated configurations.</li>
+</ul>
+<p>The comparison it printed:</p>
+<pre><code>configuration  metric  n  mean     std        min     max     finished  failed  cancelled
+lr=0.1         acc     5  0.67     0.0158114  0.65    0.69    5         0       0
+lr=0.1         loss    5  0.29     0.133114   0.1667  0.5     5         0       0
+lr=0.2         acc     5  0.72     0.0158114  0.7     0.74    5         0       0
+lr=0.2         loss    5  0.21858  0.0756837  0.1429  0.3333  5         0       0
+lr=0.3         acc     5  0.77     0.0158114  0.75    0.79    5         0       0
+lr=0.3         loss    5  0.17692  0.0495754  0.125   0.25    5         0       0
+</code></pre>
+<p>The sweep took about 30 seconds from <code>experiment run</code> to the last finalized run. The machine is a single node with 12 CPUs, so the test shows the
+job array, the throttle, and the pipeline end to end and says nothing about queueing on a busy multi-node cluster.</p>
+<h2 id="supported-but-not-live-tested">Supported but not live-tested<a class="anchor" href="#supported-but-not-live-tested" title="Permanent link">#</a></h2>
+<p>These share code with the live combinations, and the tests named here cover them. No real machine in the
+list above ran them today.</p>
+<table>
+<thead>
+<tr>
+<th>Combination</th>
+<th>What covers it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ssh with <code>venv</code> and <code>slurm</code></td>
+<td><code>bare</code>, <code>uv</code>, <code>conda</code>, <code>modules</code>, and <code>apptainer</code> are live with <code>slurm</code>. <code>venv</code> has fake-Slurm and fake-host tests</td>
+</tr>
+<tr>
+<td><code>podman</code> and <code>docker</code> with <code>slurm</code></td>
+<td>Fake-Slurm tests of the command construction. Slurm sites rarely allow either</td>
+</tr>
+<tr>
+<td>Local <code>podman</code></td>
+<td><code>tests/test_container_run.py</code> (marker <code>podman</code>) runs it where podman works. No podman ran here today</td>
+</tr>
+<tr>
+<td>Local <code>conda</code></td>
+<td><code>tests/test_conda.py</code> (marker <code>conda</code>) runs it where conda exists</td>
+</tr>
+<tr>
+<td>Local <code>modules</code> and <code>apptainer</code></td>
+<td>Command construction and identity tests on a fake host</td>
+</tr>
+<tr>
+<td><code>mamba</code> and <code>micromamba</code> as the conda tool</td>
+<td>Command construction tests</td>
+</tr>
+<tr>
+<td>Docker with <code>gpus</code> on a host other than <code>werver</code></td>
+<td>Command construction tests</td>
+</tr>
+<tr>
+<td>Environment Modules (Tcl) instead of Lmod</td>
+<td>Detection tests only; no host here has it</td>
+</tr>
+</tbody>
+</table>
+<h2 id="not-supported">Not supported<a class="anchor" href="#not-supported" title="Permanent link">#</a></h2>
+<ul>
+<li>Windows hosts, local or remote. The host helper and the shell snippets assume a POSIX shell, and nothing was tried there.</li>
+<li>Schedulers other than <code>direct</code> and <code>slurm</code> (PBS, LSF, Kubernetes). A third-party package can add one through the <code>acadus_exp.schedulers</code> entry point.</li>
+<li>Tracker adapters other than MLflow (Weights &amp; Biases). A package can add one through the <code>acadus_exp.trackers</code> entry point.</li>
+</ul>
+<h2 id="run-the-matrix-yourself">Run the matrix yourself<a class="anchor" href="#run-the-matrix-yourself" title="Permanent link">#</a></h2>
+<pre><code class="language-sh">ACADUS_EXP_LIVE_HOST=werver-test ACADUS_EXP_LIVE_BASE=/scratch/acadus-test \
+ACADUS_EXP_LIVE_DOCKER_HOST=werver \
+  .venv/bin/pytest -n0 tests/test_matrix.py
+</code></pre>
+<p>The local cases run with no variable set (<code>docker</code> when a daemon answers). Each test removes the
+folder it made on the host. See <a href="https://github.com/JetBrains-Research/acadus-exp/blob/main/CONTRIBUTING.md">Contributing</a> for the hosts the tests assume.</p>
+  </article>
+  <nav class="pager"><a href="remote.html"><span>previous</span>Remote hosts</a><a href="experiments.html" style="text-align:right"><span>next</span>Experiments</a></nav>
+</main>
+</div>
+</body>
+</html>

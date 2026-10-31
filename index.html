@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>acadus-exp</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="site.css">
+</head>
+<body class="home">
+<div class="page">
+<nav class="rail" aria-label="Documentation">
+  <a class="brand" href="index.html"><span class="word">Acadus<span>.</span></span><span class="sub">acadus-exp 0.2.0 docs</span></a>
+  <a class="nav" href="index.html" aria-current="page"><span class="n">01</span><span class="w">Overview</span></a>
+  <a class="nav" href="getting-started.html"><span class="n">02</span><span class="w">Getting started</span></a>
+  <a class="nav" href="artifacts.html"><span class="n">03</span><span class="w">Artifacts</span></a>
+  <a class="nav" href="manifest.html"><span class="n">04</span><span class="w">Manifest</span></a>
+  <a class="nav" href="configuration.html"><span class="n">05</span><span class="w">Compute configuration</span></a>
+  <a class="nav" href="running.html"><span class="n">06</span><span class="w">Running a producer</span></a>
+  <a class="nav" href="remote.html"><span class="n">07</span><span class="w">Remote hosts</span></a>
+  <a class="nav" href="support.html"><span class="n">08</span><span class="w">Support matrix</span></a>
+  <a class="nav" href="experiments.html"><span class="n">09</span><span class="w">Experiments</span></a>
+  <a class="nav" href="trackers.html"><span class="n">10</span><span class="w">Trackers</span></a>
+  <a class="nav" href="cli.html"><span class="n">11</span><span class="w">Commands</span></a>
+  <a class="nav" href="mcp.html"><span class="n">12</span><span class="w">MCP server</span></a>
+  <a class="nav" href="run-format.html"><span class="n">13</span><span class="w">Run format</span></a>
+  <a class="nav" href="implementations.html"><span class="n">14</span><span class="w">Implementation records</span></a>
+  <a class="nav" href="architecture.html"><span class="n">15</span><span class="w">Architecture</span></a>
+  <div class="rail-foot"><a href="https://crispy-umbrella-o85wk21.pages.github.io/">Acadus plugin docs</a><br><a href="https://github.com/JetBrains-Research/acadus-exp">source on GitHub</a><br>MIT licensed</div>
+</nav>
+<main>
+  <article class="doc">
+    <div class="eyebrow"><b>Overview</b><span>README.md</span></div>
+    <h1 id="acadus-exp">acadus-exp<a class="anchor" href="#acadus-exp" title="Permanent link">#</a></h1>
+<p>acadus-exp is the experiment runner of Acadus. It runs a project's producers
+(the scripts and commands that write its figures and values) locally or on
+remote machines, over SSH, with or without Slurm, in a bare interpreter, a
+virtual environment, or a container. It records every run as provenance that
+the Acadus plugin and <a href="https://github.com/JetBrains-Research/acadus-kb">acadus-kb</a>
+read.</p>
+<p>It is the third piece next to the Acadus plugin, which binds results into the
+manuscript, and acadus-kb, which keeps the literature and the ideas. It
+replaces the plugin's <code>acadus-provenance</code> helper package.</p>
+<h2 id="status">Status<a class="anchor" href="#status" title="Permanent link">#</a></h2>
+<p>Version 0.2.0 adds the first tracker adapter, MLflow, to the 0.1.0 feature set. Everything the plan lists for the run format, the local pipeline,
+remote hosts, experiments, and the MLflow tracker is built. The Weights &amp; Biases adapter is planned; the
+<a href="architecture.html">architecture</a> page lists what is not built.</p>
+<ul>
+<li>Run format: run record v2, the fingerprint rules, the <code>acadus-run/2</code> export, JSON Schemas, a
+  reference implementation, a host helper for remote machines, and fixtures that the Acadus plugin
+  conforms to. See <a href="run-format.html">Run format</a>.</li>
+<li>Commands: <code>doctor</code>, <code>emit-manifest</code>, <code>export</code>, <code>manifest check | migrate</code>, <code>targets list | show | check</code>,
+  <code>run</code>, <code>status</code>, <code>logs</code>, <code>cancel</code>, <code>runs</code>, <code>experiment run | status | cancel | list | compare | aggregate | export</code>,
+  <code>track push | status | import</code>, <code>serve mcp</code>, and <code>agent install | uninstall</code>. See <a href="cli.html">Commands</a>.</li>
+<li>Targets: hosts <code>local</code> and <code>ssh</code>; schedulers <code>direct</code> and <code>slurm</code>; environments <code>bare</code>, <code>venv</code>, <code>uv</code>,
+  <code>conda</code>, <code>modules</code>, <code>docker</code>, <code>podman</code>, and <code>apptainer</code>. A target named <code>local</code> exists without
+  configuration. The <a href="support.html">support matrix</a> lists the combinations that were run against real machines.</li>
+<li>Runs: a run is a detached job whose state, log hashes, and output hashes come from the host helper, and
+  it ends as a version 2 record. A job outlives the connection, and <code>status</code> from a new process finalizes it.
+  See <a href="running.html">Running a producer</a>.</li>
+<li>Remote runs: code shipping (<code>code: sync</code> of the tree at the run's commit plus the uncommitted changes,
+  <code>clone</code>, <code>shared</code>), <code>data</code> mappings, hard-linked unchanged files, and only the declared artifacts coming
+  back with hash checks. Slurm adds <code>sbatch</code> scripts, <code>squeue</code> and <code>sacct</code> states, and job arrays. See
+  <a href="remote.html">Remote hosts</a>.</li>
+<li>Experiments: sweeps of one producer over a parameter grid or list and seeds, with concurrency and budget
+  limits, resume at the same commit, a comparison per configuration, an aggregate artifact with its own run
+  record, and an export bundle with the exact <code>acadus-kb ideation result add</code> command. See
+  <a href="experiments.html">Experiments</a>.</li>
+<li>Trackers: an optional MLflow mirror (<code>pip install 'acadus-exp[mlflow]'</code>). A finished run becomes one MLflow run
+  with provenance tags, parameters, and numeric values; a failure to reach MLflow is a warning, and <code>track push</code>
+  retries it. See <a href="trackers.html">Trackers</a>.</li>
+<li>Manifest versions 1 and 2, the three compute configuration layers, the extension interfaces with the
+  registry, and the <code>python</code> and <code>command</code> runners.</li>
+<li>The MCP server <code>acadus-exp serve mcp</code> with the matching tools, and <code>acadus-exp agent install claude|codex</code>.
+  See <a href="mcp.html">MCP server</a>.</li>
+<li>The artifact helper <code>acadus_exp.artifact</code>, and a deprecated <code>acadus</code> import that forwards to it for projects
+  that still import <code>acadus-provenance</code>'s package.</li>
+</ul>
+<h2 id="install">Install<a class="anchor" href="#install" title="Permanent link">#</a></h2>
+<p>acadus-exp needs Python 3.12 or later. It is distributed inside the JetBrains
+Research organization, so install it from the repository:</p>
+<pre><code class="language-sh">uv tool install git+ssh://git@github.com/JetBrains-Research/acadus-exp.git
+# or: pipx install git+ssh://git@github.com/JetBrains-Research/acadus-exp.git
+acadus-exp --version
+</code></pre>
+<p>To use the artifact helper from a project's own environment, install it there
+instead, for example <code>uv pip install git+ssh://git@github.com/JetBrains-Research/acadus-exp.git</code>.</p>
+<h2 id="quick-start">Quick start<a class="anchor" href="#quick-start" title="Permanent link">#</a></h2>
+<p>Check the machine and the project:</p>
+<pre><code class="language-sh">cd my-project              # a folder with an .acadus/ folder
+acadus-exp doctor
+</code></pre>
+<p>Declare artifacts from a script:</p>
+<pre><code class="language-python">from acadus_exp.artifact import run_context, figure, value
+
+@run_context(producer_id=&quot;train&quot;, inputs=[&quot;data/raw.csv&quot;])
+def main():
+    # ... training code ...
+    figure(id=&quot;fig_loss&quot;, path=&quot;figures/loss.png&quot;)
+    value(id=&quot;acc&quot;, path=&quot;results/metrics.json&quot;, selector=&quot;$.accuracy&quot;, format=&quot;.2%&quot;)
+
+main()
+</code></pre>
+<p>Each call of <code>main</code> writes a run record to <code>.acadus/runs/</code>. Merge the records
+of successful runs into the manifest:</p>
+<pre><code class="language-sh">acadus-exp emit-manifest
+</code></pre>
+<p>To have acadus-exp run a producer for you, declare it in <code>.acadus/manifest.yaml</code> and run it:</p>
+<pre><code class="language-yaml">version: 2
+producers:
+  - id: train
+    run: {kind: python, script: scripts/train.py}
+    params: {lr: {default: 0.1}}
+    artifacts:
+      - {id: acc, kind: value, path: results/metrics.json, selector: &quot;$.accuracy&quot;, format: &quot;.2%&quot;}
+</code></pre>
+<pre><code class="language-sh">acadus-exp targets check                       # interpreter, uv, working directory
+acadus-exp run train --param lr=0.01 --seed 7  # waits, prints the run as JSON
+acadus-exp run train --detach                  # returns at once; `status` finalizes it later
+acadus-exp logs RUN --follow
+acadus-exp export RUN                          # the acadus-run/2 export
+</code></pre>
+<p>Every command prints one machine-readable JSON line as the last line of its
+output, and <code>-q</code> prints only that line. See <a href="cli.html">Commands</a>.</p>
+<h2 id="documentation">Documentation<a class="anchor" href="#documentation" title="Permanent link">#</a></h2>
+<ul>
+<li><a href="getting-started.html">Getting started</a></li>
+<li><a href="artifacts.html">Artifacts</a>: the Python helper</li>
+<li><a href="run-format.html">Run format</a>: the run record, fingerprint rules, and export</li>
+<li><a href="manifest.html">The manifest</a>: versions 1 and 2, parameters, migration</li>
+<li><a href="configuration.html">Compute configuration</a>: layers, targets, validation</li>
+<li><a href="running.html">Running a producer</a>: the local pipeline, states, locks, cancel</li>
+<li><a href="remote.html">Remote hosts</a>: ssh targets, code shipping, data mappings, locks, troubleshooting</li>
+<li><a href="support.html">Support matrix</a>: the combinations tested on real machines</li>
+<li><a href="experiments.html">Experiments</a>: sweeps, resume, budget, compare, aggregate, export to acadus-kb</li>
+<li><a href="cli.html">Commands</a></li>
+<li><a href="mcp.html">MCP server</a>: tools for Claude Code, Codex, and other clients</li>
+<li><a href="architecture.html">Architecture</a>: the planned layers and the run record</li>
+<li><a href="https://github.com/JetBrains-Research/acadus-exp/blob/main/CONTRIBUTING.md">Contributing</a> and the <a href="https://github.com/JetBrains-Research/acadus-exp/blob/main/CHANGELOG.md">changelog</a></li>
+</ul>
+<h2 id="license">License<a class="anchor" href="#license" title="Permanent link">#</a></h2>
+<p>MIT. See <a href="https://github.com/JetBrains-Research/acadus-exp/tree/main/LICENSE">LICENSE</a>.</p>
+  </article>
+  <nav class="pager"><span></span><a href="getting-started.html" style="text-align:right"><span>next</span>Getting started</a></nav>
+</main>
+</div>
+</body>
+</html>

@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Running a producer#: acadus-exp</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="site.css">
+</head>
+<body class="">
+<div class="page">
+<nav class="rail" aria-label="Documentation">
+  <a class="brand" href="index.html"><span class="word">Acadus<span>.</span></span><span class="sub">acadus-exp 0.2.0 docs</span></a>
+  <a class="nav" href="index.html"><span class="n">01</span><span class="w">Overview</span></a>
+  <a class="nav" href="getting-started.html"><span class="n">02</span><span class="w">Getting started</span></a>
+  <a class="nav" href="artifacts.html"><span class="n">03</span><span class="w">Artifacts</span></a>
+  <a class="nav" href="manifest.html"><span class="n">04</span><span class="w">Manifest</span></a>
+  <a class="nav" href="configuration.html"><span class="n">05</span><span class="w">Compute configuration</span></a>
+  <a class="nav" href="running.html" aria-current="page"><span class="n">06</span><span class="w">Running a producer</span></a>
+  <a class="nav" href="remote.html"><span class="n">07</span><span class="w">Remote hosts</span></a>
+  <a class="nav" href="support.html"><span class="n">08</span><span class="w">Support matrix</span></a>
+  <a class="nav" href="experiments.html"><span class="n">09</span><span class="w">Experiments</span></a>
+  <a class="nav" href="trackers.html"><span class="n">10</span><span class="w">Trackers</span></a>
+  <a class="nav" href="cli.html"><span class="n">11</span><span class="w">Commands</span></a>
+  <a class="nav" href="mcp.html"><span class="n">12</span><span class="w">MCP server</span></a>
+  <a class="nav" href="run-format.html"><span class="n">13</span><span class="w">Run format</span></a>
+  <a class="nav" href="implementations.html"><span class="n">14</span><span class="w">Implementation records</span></a>
+  <a class="nav" href="architecture.html"><span class="n">15</span><span class="w">Architecture</span></a>
+  <div class="rail-foot"><a href="https://crispy-umbrella-o85wk21.pages.github.io/">Acadus plugin docs</a><br><a href="https://github.com/JetBrains-Research/acadus-exp">source on GitHub</a><br>MIT licensed</div>
+</nav>
+<main>
+  <article class="doc">
+    <div class="eyebrow"><b>Running a producer</b><span>docs/running.md</span></div>
+    <h1 id="running-a-producer">Running a producer<a class="anchor" href="#running-a-producer" title="Permanent link">#</a></h1>
+<p><code>acadus-exp run PRODUCER</code> runs a producer from the manifest on a target and writes a run
+record (version 2, see <a href="run-format.html">Run format</a>) into <code>.acadus/runs/</code>. This page covers the
+pipeline for hosts <code>local</code> and <code>ssh</code> with the schedulers <code>direct</code> and <code>slurm</code>, and the environments <code>bare</code>, <code>venv</code>, <code>uv</code>, <code>conda</code>, <code>modules</code>, <code>docker</code>, <code>podman</code>, and <code>apptainer</code>.
+<a href="remote.html">Remote hosts</a> covers what an ssh host adds (code shipping, data mappings, locks, and fetching results) and has the sections on Slurm, Apptainer, modules, and reconnecting.</p>
+<pre><code class="language-sh">acadus-exp run train --param lr=0.01 --seed 7        # waits, prints the result as JSON
+acadus-exp run train --detach                        # returns once the job has started
+acadus-exp status                                    # runs in progress, finalizing those that ended
+acadus-exp logs RUN --follow
+acadus-exp cancel RUN
+acadus-exp runs --producer train --limit 5
+acadus-exp runs --active                             # runs that are queued or running
+</code></pre>
+<h2 id="choosing-the-target">Choosing the target<a class="anchor" href="#choosing-the-target" title="Permanent link">#</a></h2>
+<p>The target is <code>--target</code>, else the producer's <code>target:</code>, else <code>default:</code> in the
+<a href="configuration.html">configuration</a>, else an implicit target named <code>local</code>: host <code>local</code>,
+scheduler <code>direct</code>, environment <code>bare</code> with <code>python3</code>. The name <code>local</code> works in <code>--target</code>, <code>targets show</code>, and <code>targets check</code> without configuration, and <code>targets list</code> shows it as implicit; a target that the configuration calls <code>local</code> replaces it. A <code>python</code> producer with
+<code>interpreter: project</code> uses the interpreter the environment reports: the configured one for <code>bare</code>,
+<code>&lt;path&gt;/bin/python</code> for <code>venv</code>, and <code>python</code> inside <code>uv run</code> for <code>uv</code>. An explicit <code>interpreter</code> in
+the manifest bypasses that choice, and the recorded environment identity still describes the environment.</p>
+<h2 id="what-a-run-does">What a run does<a class="anchor" href="#what-a-run-does" title="Permanent link">#</a></h2>
+<ol>
+<li>Reads the manifest and the configuration, resolves the parameters, builds the command with the producer's runner, and checks that the working directory, the script, and an explicit interpreter path exist. A failure here is reported and nothing is recorded.</li>
+<li>Takes the producer's lock (see below).</li>
+<li>Asks the environment for its identity (this starts <code>python</code>, or <code>uv run</code>, which installs the environment on first use) and reads the git state of the repository that holds the script.</li>
+<li>Claims the run id, writes the record in <code>queued</code>, copies <code>acadus_helper.py</code> into the run directory, and starts it detached with the wrapped command. The helper writes <code>status.json</code>.</li>
+<li>Writes the record in <code>running</code>, with the helper's start time as <code>started_at</code>, and <code>.acadus/jobs/&lt;run id&gt;.json</code> with the scheduler's handle.</li>
+<li>In wait mode, polls the job. When it has ended, or when a later <code>status</code>, <code>runs</code>, <code>logs</code>, or <code>cancel</code> sees that it has, the run is finalized (below).</li>
+</ol>
+<p>Anything that goes wrong after the run id exists is a run in the state <code>failed</code>, with the reason in
+its <code>.err</code> file when the command never started.</p>
+<h2 id="where-the-code-runs">Where the code runs<a class="anchor" href="#where-the-code-runs" title="Permanent link">#</a></h2>
+<p>On an ssh host with <code>code: sync</code> or <code>code: clone</code>, each run gets its own copy of the code under the work directory, and the
+job runs there; see <a href="remote.html#code-shipping">Remote hosts</a>. On the rest of this page, a local target is described.</p>
+<p>A local target uses <code>code: shared</code>, the default for a local host: the project folder is the working
+directory (<code>cwd</code> of the producer is relative to it), and the job reads and writes the project's own
+files. The run directory holds the job's own files: <code>acadus_helper.py</code>, <code>status.json</code>,
+<code>stdout.log</code>, <code>stderr.log</code>. It is <code>&lt;workdir&gt;/&lt;project folder name&gt;/&lt;run id&gt;/</code> when the target sets
+<code>workdir</code>, and <code>.acadus/work/&lt;run id&gt;/</code> otherwise.</p>
+<p><code>.acadus/jobs/</code> and <code>.acadus/work/</code> are created with a <code>.gitignore</code> that contains <code>*</code>, so they stay out
+of git whatever the project's ignore rules say. <code>.acadus/runs/</code> is the plugin's folder and its ignore
+rule is the plugin's.</p>
+<h2 id="environment-variables-of-the-job">Environment variables of the job<a class="anchor" href="#environment-variables-of-the-job" title="Permanent link">#</a></h2>
+<p>The job inherits the environment of the command that started it, plus the producer's <code>env</code>, the
+parameters as <code>ACADUS_PARAM_&lt;NAME&gt;</code> (with <code>params_style</code> <code>env</code> or <code>both</code>), and:</p>
+<table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ACADUS_PROJECT_ROOT</code></td>
+<td>the project root; on an ssh host with <code>sync</code> or <code>clone</code>, the run's code directory on the host</td>
+</tr>
+<tr>
+<td><code>ACADUS_RUN_ID</code></td>
+<td>the run id; <code>acadus_exp.artifact</code> writes no record of its own when it is set, since the run's record is written here</td>
+</tr>
+<tr>
+<td><code>ACADUS_PRODUCER_ID</code></td>
+<td>the producer id</td>
+</tr>
+<tr>
+<td><code>ACADUS_SEED</code></td>
+<td>the <code>--seed</code>, when given</td>
+</tr>
+</tbody>
+</table>
+<p>Values reach the job through its environment and never through its argument list.</p>
+<h2 id="running-in-a-container">Running in a container<a class="anchor" href="#running-in-a-container" title="Permanent link">#</a></h2>
+<p>With <code>env: {kind: docker, image: ...}</code> or <code>podman</code>, the job's command is <code>docker run --rm ...</code> (see
+<a href="configuration.html#containers-docker-and-podman">Compute configuration</a> for every setting). The helper stays on
+the host, so the state, logs, and hashes are those of any other run. The project folder is mounted at <code>/work</code>
+and is the working directory, which means a script's relative paths and its outputs land in the project, owned
+by the invoking user, and the client hashes them where they are. The run directory is mounted at <code>/acadus/run</code>.
+Inside the container <code>ACADUS_PROJECT_ROOT</code> is <code>/work</code>. The image is pulled when it is missing (<code>pull: missing</code>),
+and the record's environment identity is <code>image=&lt;digest&gt;</code>.</p>
+<pre><code class="language-yaml">targets:
+  box:
+    host: local
+    scheduler: direct
+    env: {kind: docker, image: &quot;python:3.12-slim&quot;, mounts: [&quot;/data/corpus:/corpus:ro&quot;]}
+</code></pre>
+<p>A conda environment works the same way from the outside: <code>env: {kind: conda, name: exp}</code> runs the command
+through <code>conda run</code>.</p>
+<h2 id="states">States<a class="anchor" href="#states" title="Permanent link">#</a></h2>
+<p><code>queued</code>, <code>running</code>, <code>finished</code>, <code>failed</code>, <code>cancelled</code>, <code>lost</code>: one definition, <code>acadus_exp.interfaces.JobState</code>,
+which is also the lifecycle of the record, with the transitions in <a href="run-format.html#lifecycle">Run format</a>.</p>
+<table>
+<thead>
+<tr>
+<th>State</th>
+<th>How a local job gets there</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>finished</code></td>
+<td>exit code 0</td>
+</tr>
+<tr>
+<td><code>failed</code></td>
+<td>a nonzero exit code, including 127 for a command that cannot start and 128 plus N when a signal N killed the command (a <code>kill -9</code> of the command gives 137); a timeout (<code>timed_out: true</code>)</td>
+</tr>
+<tr>
+<td><code>cancelled</code></td>
+<td><code>cancel</code>, or Ctrl-C of <code>run --wait</code></td>
+</tr>
+<tr>
+<td><code>lost</code></td>
+<td>the helper process is gone and <code>status.json</code> has no final state (the helper was killed with SIGKILL, or the machine restarted)</td>
+</tr>
+</tbody>
+</table>
+<p>With the <code>slurm</code> scheduler <code>queued</code> means that Slurm holds the job (the record stays <code>queued</code> until Slurm starts it, however long that takes),
+<code>failed</code> includes the Slurm states TIMEOUT, OUT_OF_MEMORY, NODE_FAIL, and the like, and <code>lost</code> means that neither <code>squeue</code> nor <code>sacct</code> knows the
+job and <code>status.json</code> has no final state. The table is in <a href="remote.html#states">Remote hosts</a>. The record's optional <code>scheduler_state</code> holds the
+final Slurm state, and <code>status</code> of a run in progress shows <code>scheduler_state</code> and, for a queued job, <code>scheduler_detail</code> (Slurm's reason).</p>
+<p>A <code>lost</code> run keeps its job file. If a final <code>status.json</code> turns up later, the next <code>status</code> moves the
+record on to <code>finished</code>, <code>failed</code>, or <code>cancelled</code>. A command whose helper was killed may still be running: its process id is
+<code>pid</code> in <code>status.json</code>, and acadus-exp does not signal it, since the process id could belong to something else by then.</p>
+<h2 id="finalizing">Finalizing<a class="anchor" href="#finalizing" title="Permanent link">#</a></h2>
+<p>When the job has ended, the record gets: the state, <code>exit_code</code>, <code>ended_at</code>, <code>duration_ms</code>, <code>timed_out</code>,
+<code>stdout_hash</code>, and <code>stderr_hash</code> (all from <code>status.json</code>); the logs copied to <code>.acadus/runs/&lt;run id&gt;.out</code>
+and <code>.err</code> (left out when empty, as <code>stdout_file</code> and <code>stderr_file</code>); <code>outputs_hash</code>; and <code>inputs_hash</code>.</p>
+<ul>
+<li><code>outputs_hash</code> holds the artifacts the helper reported as written since the start. The helper hashes the files, and acadus-exp hashes the file again and drops the entry, with a warning, when it differs (the file changed after the run). A value artifact with a <code>selector</code> is hashed on its formatted value.</li>
+<li><code>inputs_hash</code> follows the <a href="run-format.html#the-inputs-hash">fingerprint rules</a> with the environment identity of the record, the resolved <code>params</code>, and the seed. It is computed when the run is finalized. For a detached run that is the first command that sees the end, so editing an input between the end of the run and that command changes the hash. <code>run --wait</code> finalizes at once.</li>
+<li><code>in_git</code>, <code>produced_at_commit</code>, <code>produced_dirty</code>, and <code>patch_hash</code> are taken before the job starts, from the repository that holds the script. A project that is not in git has <code>in_git: false</code>. A dirty tree has <code>produced_dirty: true</code> and a <code>patch_hash</code>. Both give a warning in the output.</li>
+<li>The final record replaces the old one atomically. Two processes that finalize the same run take turns, and the second sees the finished record.</li>
+</ul>
+<p>A <code>lost</code> run has no <code>inputs_hash</code>, so it cannot be exported.</p>
+<h2 id="logs">Logs<a class="anchor" href="#logs" title="Permanent link">#</a></h2>
+<p><code>logs RUN</code> prints stdout, <code>--stderr</code> the other stream, <code>--follow</code> keeps printing until the run
+ends. A run in progress is read from its run directory, an ended one from <code>.acadus/runs/</code>.</p>
+<h2 id="cancelling">Cancelling<a class="anchor" href="#cancelling" title="Permanent link">#</a></h2>
+<p>With <code>slurm</code>, <code>cancel</code> runs <code>scancel</code> (see <a href="remote.html#cancel">Remote hosts</a>), and a queued job is cancelled at once. With <code>direct</code>, <code>cancel RUN</code> sends SIGTERM to the helper, which sends SIGTERM to the command's process group, waits
+the grace period (10 s; the variable <code>ACADUS_EXP_GRACE</code> sets it in seconds for the runs a command starts), sends SIGKILL, and records <code>cancelled</code>. If the helper itself does not answer within the grace
+period plus 5 s, acadus-exp kills the helper and the command's group, and the run is recorded as
+<code>cancelled</code>. For a container run the container is stopped through the same signal: <code>docker run</code> forwards SIGTERM to the container's init process, which stops the command, and the finalizer removes the container by name (<code>acadus-&lt;run id&gt;</code>) if the grace period ran out. <code>cancel</code> returns after the run has ended. Cancelling a run that has ended does nothing and
+prints <code>{"status": "no-op", ...}</code>, so cancelling twice is safe. A lost run cannot be cancelled and gives <code>no-op</code> too.</p>
+<p>In <code>--wait</code> mode, SIGINT (Ctrl-C) or SIGTERM sent to the <code>acadus-exp run</code> process cancels the job
+in the same way, finalizes the record, and prints the result with <code>"interrupted": true</code> and exit
+code 1. A second Ctrl-C skips the grace period. In <code>--detach</code> mode, nothing a terminal does reaches
+the job: the helper runs in its own session.</p>
+<h2 id="locks">Locks<a class="anchor" href="#locks" title="Permanent link">#</a></h2>
+<p>Runs of one producer take turns, through the file <code>.acadus/jobs/&lt;producer id&gt;.lock</code>. A run takes the lock
+before it checks the environment and holds it until the run reaches a final state or is found lost.</p>
+<ul>
+<li>By default <code>run</code> waits for the lock and prints which run it waits for.</li>
+<li><code>--no-wait-lock</code> fails at once with the code <code>lock-held</code> and the holder's run id.</li>
+<li><code>--detach</code> never waits: it returns a failure with <code>lock-held</code>, since it must return at once.</li>
+<li>Different producers do not block each other.</li>
+<li>A sweep of an <a href="experiments.html#concurrent-runs">experiment</a> with <code>concurrency</code> above 1 starts its runs without the lock, on a target that gives each run its own code directory.</li>
+</ul>
+<p>A lock is stale, and the next run takes it over, when the run that holds it has ended (finalizing that run as a side effect), when its job is lost, or when
+the process that took it died before submitting a job (that run is recorded as <code>failed</code> with an explanation
+in its <code>.err</code>). The check that finds the dead process uses the process id and the helper's command line, so a
+recycled id does not keep a lock alive.</p>
+<h2 id="what-is-not-recorded">What is not recorded<a class="anchor" href="#what-is-not-recorded" title="Permanent link">#</a></h2>
+<p>Environment variable values, host paths in the export, and secrets never reach the record. The
+<code>target</code> object holds the kinds and settings of the target and no <code>workdir</code>, no variable
+values.</p>
+<h2 id="edge-cases">Edge cases<a class="anchor" href="#edge-cases" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Case</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Unknown producer or target, invalid parameters, missing script, missing or broken interpreter or virtual environment, missing <code>uv</code></td>
+<td>failure with a <code>code</code>, no record</td>
+</tr>
+<tr>
+<td>The scheduler cannot start the job</td>
+<td>failure <code>submit-failed</code>; a record in <code>failed</code> with the reason in its <code>.err</code></td>
+</tr>
+<tr>
+<td>Command exits nonzero</td>
+<td>record in <code>failed</code> with the exit code; the CLI exits 1</td>
+</tr>
+<tr>
+<td><code>--timeout S</code> exceeded</td>
+<td><code>failed</code>, <code>timed_out: true</code>, after the grace period</td>
+</tr>
+<tr>
+<td>Output not written, or written before the run started</td>
+<td>no entry in <code>outputs_hash</code></td>
+</tr>
+<tr>
+<td>Killed command (SIGKILL)</td>
+<td><code>failed</code>, exit code 137</td>
+</tr>
+<tr>
+<td>Killed helper</td>
+<td><code>lost</code> at the next <code>status</code></td>
+</tr>
+<tr>
+<td>Run id taken (two runs in the same millisecond)</td>
+<td><code>-2</code>, <code>-3</code>, and so on</td>
+</tr>
+</tbody>
+</table>
+  </article>
+  <nav class="pager"><a href="configuration.html"><span>previous</span>Compute configuration</a><a href="remote.html" style="text-align:right"><span>next</span>Remote hosts</a></nav>
+</main>
+</div>
+</body>
+</html>

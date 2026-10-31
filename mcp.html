@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MCP server#: acadus-exp</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="site.css">
+</head>
+<body class="">
+<div class="page">
+<nav class="rail" aria-label="Documentation">
+  <a class="brand" href="index.html"><span class="word">Acadus<span>.</span></span><span class="sub">acadus-exp 0.2.0 docs</span></a>
+  <a class="nav" href="index.html"><span class="n">01</span><span class="w">Overview</span></a>
+  <a class="nav" href="getting-started.html"><span class="n">02</span><span class="w">Getting started</span></a>
+  <a class="nav" href="artifacts.html"><span class="n">03</span><span class="w">Artifacts</span></a>
+  <a class="nav" href="manifest.html"><span class="n">04</span><span class="w">Manifest</span></a>
+  <a class="nav" href="configuration.html"><span class="n">05</span><span class="w">Compute configuration</span></a>
+  <a class="nav" href="running.html"><span class="n">06</span><span class="w">Running a producer</span></a>
+  <a class="nav" href="remote.html"><span class="n">07</span><span class="w">Remote hosts</span></a>
+  <a class="nav" href="support.html"><span class="n">08</span><span class="w">Support matrix</span></a>
+  <a class="nav" href="experiments.html"><span class="n">09</span><span class="w">Experiments</span></a>
+  <a class="nav" href="trackers.html"><span class="n">10</span><span class="w">Trackers</span></a>
+  <a class="nav" href="cli.html"><span class="n">11</span><span class="w">Commands</span></a>
+  <a class="nav" href="mcp.html" aria-current="page"><span class="n">12</span><span class="w">MCP server</span></a>
+  <a class="nav" href="run-format.html"><span class="n">13</span><span class="w">Run format</span></a>
+  <a class="nav" href="implementations.html"><span class="n">14</span><span class="w">Implementation records</span></a>
+  <a class="nav" href="architecture.html"><span class="n">15</span><span class="w">Architecture</span></a>
+  <div class="rail-foot"><a href="https://crispy-umbrella-o85wk21.pages.github.io/">Acadus plugin docs</a><br><a href="https://github.com/JetBrains-Research/acadus-exp">source on GitHub</a><br>MIT licensed</div>
+</nav>
+<main>
+  <article class="doc">
+    <div class="eyebrow"><b>MCP server</b><span>docs/mcp.md</span></div>
+    <h1 id="mcp-server">MCP server<a class="anchor" href="#mcp-server" title="Permanent link">#</a></h1>
+<p><code>acadus-exp serve mcp</code> runs a Model Context Protocol server over one project, on stdio. Every tool calls the
+command of the same name that the command line has and returns the JSON that command prints as its last line,
+so an agent and a person see the same answers. The tools start and cancel runs on real machines, so the two that
+do say in their descriptions that the agent confirms with the person first.</p>
+<p>The server needs the <code>mcp</code> extra:</p>
+<pre><code class="language-sh">pip install 'acadus-exp[mcp]'
+</code></pre>
+<h2 id="connecting-a-client">Connecting a client<a class="anchor" href="#connecting-a-client" title="Permanent link">#</a></h2>
+<p>The fastest way for Claude Code and Codex is <code>acadus-exp agent install</code>, which registers the server with the
+agent's own CLI. Run it inside the project:</p>
+<pre><code class="language-sh">acadus-exp agent install claude --scope local        # Claude Code, private to this directory
+acadus-exp agent install claude --scope user         # Claude Code, every directory
+acadus-exp agent install claude --scope project      # writes .mcp.json into the project
+acadus-exp agent install codex                       # writes ~/.codex/config.toml
+acadus-exp agent install claude --dry-run            # print the commands, run nothing
+acadus-exp agent uninstall claude --scope local
+</code></pre>
+<p>The registered command carries the absolute project path (<code>--project</code>), so one registration serves one project;
+give each project its own name with <code>--name</code>. <code>--scope project</code> commits that path into <code>.mcp.json</code>, so use it
+only when the folder sits at the same place for everyone who shares it. By hand:</p>
+<pre><code class="language-sh">claude mcp add --scope local acadus-exp -- acadus-exp --project ~/research/my-project serve mcp
+codex mcp add acadus-exp -- acadus-exp --project ~/research/my-project serve mcp
+</code></pre>
+<p>For any other client, the server entry is the command <code>acadus-exp --project /path/to/project serve mcp</code>, with
+no other arguments. The project is fixed when the server starts; without one, the server stops with an error.</p>
+<h2 id="tools">Tools<a class="anchor" href="#tools" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>Arguments</th>
+<th>Use it for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>doctor</code></td>
+<td>none</td>
+<td>Versions, the project, the tools on <code>PATH</code>, the registry, and configuration problems</td>
+</tr>
+<tr>
+<td><code>manifest_check</code></td>
+<td>none</td>
+<td>The producers in <code>.acadus/manifest.yaml</code> and its problems</td>
+</tr>
+<tr>
+<td><code>targets_list</code></td>
+<td>none</td>
+<td>The merged targets, the layer of each key, and their problems</td>
+</tr>
+<tr>
+<td><code>targets_check</code></td>
+<td><code>name</code></td>
+<td>Checks a target against this machine: the environment's tool, daemon, image, GPUs, the working directory</td>
+</tr>
+<tr>
+<td><code>run</code></td>
+<td><code>producer</code>, <code>target</code>, <code>params</code>, <code>seed</code>, <code>timeout</code></td>
+<td>Starts a producer and returns its run id at once. Always detached. Writes</td>
+</tr>
+<tr>
+<td><code>status</code></td>
+<td><code>run</code></td>
+<td>One run, or every run in progress; finalizes a run whose job ended</td>
+</tr>
+<tr>
+<td><code>logs</code></td>
+<td><code>run</code>, <code>stream</code>, <code>offset</code>, <code>limit</code></td>
+<td>A page of stdout or stderr: <code>text</code> and <code>next_offset</code></td>
+</tr>
+<tr>
+<td><code>cancel</code></td>
+<td><code>run</code></td>
+<td>Stops a run in progress. Writes</td>
+</tr>
+<tr>
+<td><code>runs</code></td>
+<td><code>producer</code>, <code>state</code>, <code>limit</code></td>
+<td>The run records, newest first</td>
+</tr>
+<tr>
+<td><code>export</code></td>
+<td><code>run</code></td>
+<td>Writes the <code>acadus-run/2</code> export of a finished run and returns its path. Writes</td>
+</tr>
+<tr>
+<td><code>experiment_list</code></td>
+<td>none</td>
+<td>The experiment files, their problems, planned runs, and state</td>
+</tr>
+<tr>
+<td><code>experiment_run</code></td>
+<td><code>experiment</code>, <code>target</code>, <code>dry_run</code>, <code>rerun</code></td>
+<td>Starts an experiment in a background process and returns at once; with <code>dry_run</code> only lists the plan. Always detached. Writes</td>
+</tr>
+<tr>
+<td><code>experiment_status</code></td>
+<td><code>experiment</code></td>
+<td>Counts, driver, stop reason, and each planned run with its run id</td>
+</tr>
+<tr>
+<td><code>experiment_cancel</code></td>
+<td><code>experiment</code></td>
+<td>Stops starting runs and cancels those in progress. Writes</td>
+</tr>
+<tr>
+<td><code>experiment_compare</code></td>
+<td><code>experiment</code>, <code>metrics</code></td>
+<td>Mean, sample standard deviation, min, max, and count per configuration and value artifact</td>
+</tr>
+<tr>
+<td><code>experiment_export</code></td>
+<td><code>experiment</code>, <code>outcome</code>, <code>statement</code>, <code>allow_incomplete</code></td>
+<td>Writes the aggregate, the run exports, and the bundle, and returns the <code>acadus-kb ideation result add</code> command. Writes</td>
+</tr>
+</tbody>
+</table>
+<p><code>run</code>, <code>cancel</code>, <code>export</code>, <code>experiment_run</code>, <code>experiment_cancel</code>, and <code>experiment_export</code> are marked as writes (the
+MCP <code>readOnlyHint</code> is false for them). The descriptions of <code>run</code>, <code>cancel</code>, <code>experiment_run</code>, and
+<code>experiment_cancel</code> tell the agent to confirm with the person first, naming the producer, the target, and the
+parameters. A tool failure returns <code>{"status": "failure", "reason": ..., "code"?: ...}</code> as a normal result, with
+the same codes as the command line (<code>unknown-producer</code>, <code>lock-held</code>, <code>run-not-found</code>, and so on).</p>
+<p><code>params</code> is an object of values by parameter name (strings, numbers, or booleans); the command line takes them
+as <code>--param NAME=VALUE</code>. A producer's runs take turns, so <code>run</code> on a busy producer fails with <code>lock-held</code> and does
+not wait.</p>
+<h3 id="experiments">Experiments<a class="anchor" href="#experiments" title="Permanent link">#</a></h3>
+<p><code>experiment_run</code> returns after the driver process has started (<code>detached: true</code>, <code>pid</code>); the sweep goes on
+without the server. Call it with <code>dry_run</code> first to see how many runs it plans, and confirm that number, the
+target, and the experiment with the person. Poll <code>experiment_status</code> until <code>state</code> is <code>complete</code> or
+<code>incomplete</code> with a <code>stopped</code> reason. <code>experiment_export</code> returns <code>command</code>, the exact <code>acadus-kb ideation
+result add</code> line; the outcome and the statement are the person's words, so pass <code>outcome</code> and <code>statement</code> only
+when the person gave them. The tools return the JSON documented in <a href="cli.html#experiment">Commands</a> and
+<a href="experiments.html">Experiments</a>.</p>
+<h3 id="following-a-run">Following a run<a class="anchor" href="#following-a-run" title="Permanent link">#</a></h3>
+<p><code>run</code> returns <code>{"status": "success", "detached": true, "run_id": ...}</code>. The job goes on without the server,
+and it survives the server's exit. Poll <code>status</code> with the run id until <code>state</code> is <code>finished</code>, <code>failed</code>,
+<code>cancelled</code>, or <code>lost</code>. Read output with <code>logs</code>: the first call has <code>offset</code> 0, and each result's <code>next_offset</code>
+is the <code>offset</code> of the next call. The default page is 20000 bytes and the largest is 200000. An empty <code>text</code>
+with a run still in progress means no new output yet.</p>
+<h2 id="instructions">Instructions<a class="anchor" href="#instructions" title="Permanent link">#</a></h2>
+<p>The server sends this text to the client when it connects:</p>
+<pre><code class="language-text">acadus-exp: runs a research project's experiments and records every run as provenance.
+
+A project has a manifest (`.acadus/manifest.yaml`) that declares producers, each a script or command
+with parameters and the artifacts it writes, and a compute configuration (`.acadus/compute.yaml`)
+that names targets: where a producer runs (this machine or an ssh host), how it starts (direct), and
+inside what (bare, venv, uv, conda, docker, podman). The project is fixed when this server starts.
+
+Start with `doctor` and `manifest_check`, then `targets_list` and `targets_check` before a first run
+on a target. `run` starts a producer and returns its run id at once; the run goes on without this
+server. Follow it with `status` (every run in progress, or one run) and `logs` (read in pages with
+`offset` and `limit`; pass the returned `next_offset` for the next page). `runs` lists the records,
+newest first, and `export` writes the acadus-run/2 export of a finished run into `.acadus/exports/`.
+
+An experiment is a sweep of one producer over parameters and seeds, declared in
+`.acadus/experiments/&lt;id&gt;.yaml`. `experiment_list` shows them, `experiment_run` (with `dry_run` first) starts one
+in the background, `experiment_status` and `experiment_compare` follow and compare it, and `experiment_export`
+writes the run exports and returns the acadus-kb command that records one result citing every run.
+
+`run`, `cancel`, `experiment_run`, and `experiment_cancel` start and stop work on a machine.
+Confirm with the person before calling any of them, and name the producer or experiment, the target, and the
+parameters. Every result has a `status`: `success`, `failure` with a `reason`, or `no-op`. A failed tool call returns that JSON; it does not raise.
+</code></pre>
+<h2 id="notes">Notes<a class="anchor" href="#notes" title="Permanent link">#</a></h2>
+<ul>
+<li>The server prints nothing to stdout except the protocol. The commands it calls run in their quiet mode.</li>
+<li><code>targets_check</code> for a container target may contact the image registry to see whether an image exists.</li>
+<li>Registering the server gives an agent the ability to start jobs on every target in the project's
+  configuration, so the people who configure targets with GPUs or cluster accounts should say so before the
+  server is registered for a project.</li>
+</ul>
+  </article>
+  <nav class="pager"><a href="cli.html"><span>previous</span>Commands</a><a href="run-format.html" style="text-align:right"><span>next</span>Run format</a></nav>
+</main>
+</div>
+</body>
+</html>

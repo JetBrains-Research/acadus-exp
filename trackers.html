@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trackers#: acadus-exp</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="site.css">
+</head>
+<body class="">
+<div class="page">
+<nav class="rail" aria-label="Documentation">
+  <a class="brand" href="index.html"><span class="word">Acadus<span>.</span></span><span class="sub">acadus-exp 0.2.0 docs</span></a>
+  <a class="nav" href="index.html"><span class="n">01</span><span class="w">Overview</span></a>
+  <a class="nav" href="getting-started.html"><span class="n">02</span><span class="w">Getting started</span></a>
+  <a class="nav" href="artifacts.html"><span class="n">03</span><span class="w">Artifacts</span></a>
+  <a class="nav" href="manifest.html"><span class="n">04</span><span class="w">Manifest</span></a>
+  <a class="nav" href="configuration.html"><span class="n">05</span><span class="w">Compute configuration</span></a>
+  <a class="nav" href="running.html"><span class="n">06</span><span class="w">Running a producer</span></a>
+  <a class="nav" href="remote.html"><span class="n">07</span><span class="w">Remote hosts</span></a>
+  <a class="nav" href="support.html"><span class="n">08</span><span class="w">Support matrix</span></a>
+  <a class="nav" href="experiments.html"><span class="n">09</span><span class="w">Experiments</span></a>
+  <a class="nav" href="trackers.html" aria-current="page"><span class="n">10</span><span class="w">Trackers</span></a>
+  <a class="nav" href="cli.html"><span class="n">11</span><span class="w">Commands</span></a>
+  <a class="nav" href="mcp.html"><span class="n">12</span><span class="w">MCP server</span></a>
+  <a class="nav" href="run-format.html"><span class="n">13</span><span class="w">Run format</span></a>
+  <a class="nav" href="implementations.html"><span class="n">14</span><span class="w">Implementation records</span></a>
+  <a class="nav" href="architecture.html"><span class="n">15</span><span class="w">Architecture</span></a>
+  <div class="rail-foot"><a href="https://crispy-umbrella-o85wk21.pages.github.io/">Acadus plugin docs</a><br><a href="https://github.com/JetBrains-Research/acadus-exp">source on GitHub</a><br>MIT licensed</div>
+</nav>
+<main>
+  <article class="doc">
+    <div class="eyebrow"><b>Trackers</b><span>docs/trackers.md</span></div>
+    <h1 id="trackers">Trackers<a class="anchor" href="#trackers" title="Permanent link">#</a></h1>
+<p>A tracker is an experiment tracking service that a team already uses to compare runs. acadus-exp can mirror
+each finished run to one, so the runs show up next to the team's other experiments. The run records in
+<code>.acadus/runs/</code> stay the source of truth: they carry the fingerprints that acadus-kb checks, and a tracker holds a copy.
+The built-in tracker is MLflow. The <code>Tracker</code> interface and the entry point group <code>acadus_exp.trackers</code> let a package add
+another one (<a href="architecture.html">Architecture</a>); a Weights &amp; Biases adapter is not built.</p>
+<h2 id="install-and-configure">Install and configure<a class="anchor" href="#install-and-configure" title="Permanent link">#</a></h2>
+<pre><code class="language-sh">pip install 'acadus-exp[mlflow]'     # installs mlflow-skinny
+</code></pre>
+<p>The extra installs <code>mlflow-skinny</code>, which reads and writes <code>http(s)://</code> servers and <code>file://</code> stores. A <code>sqlite:///</code> or
+<code>postgresql://</code> location needs a full <code>mlflow</code> in the same environment.</p>
+<p>A top-level <code>trackers:</code> block in any layer of <code>compute.yaml</code> (<a href="configuration.html">Compute configuration</a>) turns the mirror on:</p>
+<pre><code class="language-yaml">trackers:
+  mlflow:
+    tracking_uri: https://mlflow.example.org
+    experiment_name: lr-study        # optional
+    artifacts: false                 # optional: upload figure files
+    enabled: true
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>enabled</code></td>
+<td><code>true</code></td>
+<td><code>false</code> keeps the block and turns the mirror off</td>
+</tr>
+<tr>
+<td><code>tracking_uri</code></td>
+<td>the environment variable <code>MLFLOW_TRACKING_URI</code></td>
+<td>Where MLflow runs. There is no local default, so a missing location is a warning on each run</td>
+</tr>
+<tr>
+<td><code>experiment_name</code></td>
+<td>the acadus-exp experiment id, else the producer id</td>
+<td>The MLflow experiment that every run goes to</td>
+</tr>
+<tr>
+<td><code>artifacts</code></td>
+<td><code>false</code></td>
+<td>Upload the figure files of the run, under <code>figures/</code></td>
+</tr>
+<tr>
+<td><code>timeout</code></td>
+<td><code>10</code></td>
+<td>Seconds before one HTTP request gives up</td>
+</tr>
+<tr>
+<td><code>retries</code></td>
+<td><code>1</code></td>
+<td>HTTP retries per request</td>
+</tr>
+</tbody>
+</table>
+<p>The layers merge key by key like targets do, so a team can commit the block to <code>.acadus/compute.yaml</code> and each person can
+set <code>tracking_uri</code> in <code>.acadus/compute.local.yaml</code>.</p>
+<p>Credentials only come from the environment: <code>MLFLOW_TRACKING_USERNAME</code> and <code>MLFLOW_TRACKING_PASSWORD</code>, or
+<code>MLFLOW_TRACKING_TOKEN</code>, which MLflow reads itself. A block that has a <code>token</code>, <code>password</code>, or similar key, or a
+<code>tracking_uri</code> with a password in it, is an error and the tracker is left out. Messages, notes, tags, and records never hold the
+value of an environment variable that looks like a secret, and a location is shown without user information and query string.</p>
+<p>MLflow versions that keep file stores in maintenance mode refuse a <code>file://</code> location unless <code>MLFLOW_ALLOW_FILE_STORE=true</code> is set.
+The tests of acadus-exp use a file store this way.</p>
+<h2 id="what-a-run-mirrors">What a run mirrors<a class="anchor" href="#what-a-run-mirrors" title="Permanent link">#</a></h2>
+<p>A run is mirrored when it ends in <code>finished</code>, <code>failed</code>, or <code>cancelled</code>, at the moment it is finalized (by <code>run</code>, <code>status</code>, the
+driver of an experiment, or any command that finalizes runs). One acadus-exp run becomes one MLflow run, named after the run id.</p>
+<table>
+<thead>
+<tr>
+<th>MLflow</th>
+<th>Content</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tags</td>
+<td><code>acadus.run_id</code>, <code>acadus.producer</code>, <code>acadus.state</code>, <code>acadus.dirty</code>, and when the record has them <code>acadus.experiment_id</code>, <code>acadus.commit</code>, <code>acadus.target</code>, <code>acadus.environment</code> (the kind of the environment identity), and <code>acadus.tests</code> (the idea versions tested, <code>idea@version</code>, comma separated)</td>
+</tr>
+<tr>
+<td>Parameters</td>
+<td>The resolved parameters of the run, and <code>seed</code> (<code>acadus.seed</code> when a parameter is already called <code>seed</code> with another value). Values are strings of at most 500 characters</td>
+</tr>
+<tr>
+<td>Metrics</td>
+<td>Every value artifact of the run whose content parses as a finite number, under the artifact id (characters MLflow does not allow become <code>_</code>). Text and null values are left out</td>
+</tr>
+<tr>
+<td>Artifacts</td>
+<td>With <code>artifacts: true</code>, the figure files, under <code>figures/</code>. A figure that is missing or no longer the file this run wrote (its hash differs from the record's) is skipped with a warning</td>
+</tr>
+<tr>
+<td>Status and times</td>
+<td><code>FINISHED</code>, <code>FAILED</code> (also for a lost run), or <code>KILLED</code> (cancelled); the start and end times are those of the run</td>
+</tr>
+</tbody>
+</table>
+<p>The numbers are read from the project's files right after the run is finalized and checked against the record's output hashes,
+the same way <code>experiment compare</code> does. They are kept in the run's tracker note, so a later <code>track push</code> sends the same numbers.</p>
+<h3 id="experiment-mapping">Experiment mapping<a class="anchor" href="#experiment-mapping" title="Permanent link">#</a></h3>
+<p>An acadus-exp experiment maps to one MLflow experiment named after the experiment id (<code>lr-sweep</code>). A run outside an experiment
+goes to an MLflow experiment named after its producer. <code>experiment_name</code> overrides both. A missing MLflow experiment is created.</p>
+<h3 id="idempotent-mirroring">Idempotent mirroring<a class="anchor" href="#idempotent-mirroring" title="Permanent link">#</a></h3>
+<p>The MLflow run is found by the tag <code>acadus.run_id</code> inside its experiment. Mirroring a run again updates that MLflow run: tags and
+parameters are set to the same values, a metric whose value is unchanged adds no point to its history, and the run is closed again.
+<code>track push</code> can therefore be repeated.</p>
+<h2 id="when-the-tracker-is-unreachable">When the tracker is unreachable<a class="anchor" href="#when-the-tracker-is-unreachable" title="Permanent link">#</a></h2>
+<p>A tracker failure never fails a run. The run ends as it would without a tracker, and the command prints
+<code>warning: tracker mlflow: RUN was not mirrored: REASON</code> (the <code>warnings</code> of the command's JSON hold the same line).
+After one answer that shows the server is down, the other runs finalized by the same process skip that tracker (<code>skipped: ...</code>), so a
+sweep of fifteen runs does not wait for fifteen timeouts.</p>
+<p>The failure is kept in the run's tracker note, <code>.acadus/jobs/trackers/RUN.json</code>, as <code>tracker_errors</code>. The job file named
+in the plan does not exist after a run ends, so the note sits in the same git-ignored <code>jobs/</code> folder. Retry with:</p>
+<pre><code class="language-sh">acadus-exp track push RUN
+acadus-exp track push --experiment ID
+acadus-exp track push --all
+</code></pre>
+<p>A named run is always mirrored. <code>--experiment</code> and <code>--all</code> mirror the runs that never reached the tracker or have a recorded
+error, and <code>--force</code> mirrors them all again. <code>--tracker NAME</code> limits the push to one tracker. The command fails (<code>status</code> <code>failure</code>)
+while any selected run could not be mirrored, so a script can retry.</p>
+<p><code>acadus-exp track status</code> prints each configured tracker (<code>kind</code>, <code>enabled</code>, the sanitized <code>tracking_uri</code>, <code>experiment_name</code>,
+whether the adapter is <code>available</code> and its <code>version</code>), the number of runs it received (<code>mirrored_runs</code>), the number with an
+error (<code>runs_with_errors</code>), and <code>last_mirror</code> (<code>ok</code>, <code>run_id</code>, <code>at</code>, and the <code>message</code> of a failure). It also lists the configuration
+<code>problems</code> of the <code>trackers</code> block.</p>
+<h2 id="listing-runs-from-a-tracker">Listing runs from a tracker<a class="anchor" href="#listing-runs-from-a-tracker" title="Permanent link">#</a></h2>
+<pre><code class="language-sh">acadus-exp track import --experiment NAME [--tracker mlflow] [--limit 100]
+</code></pre>
+<p>Prints the runs of an MLflow experiment as JSON (<code>external_id</code>, <code>name</code>, <code>state</code>, <code>start_time</code>, <code>params</code>, <code>metrics</code>, <code>tags</code>, and
+<code>acadus_run_id</code> for a run that acadus-exp mirrored), newest first, for comparison with a sweep's <code>compare</code> output.</p>
+<p>The command creates no run records. A record is provenance: its fingerprint names the inputs, the commit, and the output hashes of a
+run that acadus-exp itself started and observed, and acadus-kb checks a cited run against it. A run in MLflow has no such
+fingerprint, and a record built from its parameters and metrics would claim a reproducibility it does not have. Runs that should
+count as evidence are made with <code>acadus-exp run</code> or <code>experiment run</code>.</p>
+<h2 id="writing-a-tracker">Writing a tracker<a class="anchor" href="#writing-a-tracker" title="Permanent link">#</a></h2>
+<p>A package registers a class under <code>acadus_exp.trackers</code> that implements <code>acadus_exp.interfaces.Tracker</code>: <code>start(run)</code>,
+<code>log_params</code>, <code>log_metrics</code>, <code>finish</code>, and <code>import_run</code>, each safe to call twice. The mirror calls them in that order and raises no
+error to the person for a failure, so an adapter raises <code>AcadusExpPluginError</code> (<code>TrackerUnreachable</code> from <code>acadus_exp.trackers</code>
+for a server that did not answer). Optional methods are <code>log_artifact</code>, <code>list_runs</code> (needed by <code>track import</code>), and <code>describe</code>.
+The <code>trackers:</code> block of the adapter's kind reaches its constructor as a mapping, and any key is accepted for a kind other than <code>mlflow</code>.</p>
+  </article>
+  <nav class="pager"><a href="experiments.html"><span>previous</span>Experiments</a><a href="cli.html" style="text-align:right"><span>next</span>Commands</a></nav>
+</main>
+</div>
+</body>
+</html>

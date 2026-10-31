@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Architecture#: acadus-exp</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="site.css">
+</head>
+<body class="">
+<div class="page">
+<nav class="rail" aria-label="Documentation">
+  <a class="brand" href="index.html"><span class="word">Acadus<span>.</span></span><span class="sub">acadus-exp 0.2.0 docs</span></a>
+  <a class="nav" href="index.html"><span class="n">01</span><span class="w">Overview</span></a>
+  <a class="nav" href="getting-started.html"><span class="n">02</span><span class="w">Getting started</span></a>
+  <a class="nav" href="artifacts.html"><span class="n">03</span><span class="w">Artifacts</span></a>
+  <a class="nav" href="manifest.html"><span class="n">04</span><span class="w">Manifest</span></a>
+  <a class="nav" href="configuration.html"><span class="n">05</span><span class="w">Compute configuration</span></a>
+  <a class="nav" href="running.html"><span class="n">06</span><span class="w">Running a producer</span></a>
+  <a class="nav" href="remote.html"><span class="n">07</span><span class="w">Remote hosts</span></a>
+  <a class="nav" href="support.html"><span class="n">08</span><span class="w">Support matrix</span></a>
+  <a class="nav" href="experiments.html"><span class="n">09</span><span class="w">Experiments</span></a>
+  <a class="nav" href="trackers.html"><span class="n">10</span><span class="w">Trackers</span></a>
+  <a class="nav" href="cli.html"><span class="n">11</span><span class="w">Commands</span></a>
+  <a class="nav" href="mcp.html"><span class="n">12</span><span class="w">MCP server</span></a>
+  <a class="nav" href="run-format.html"><span class="n">13</span><span class="w">Run format</span></a>
+  <a class="nav" href="implementations.html"><span class="n">14</span><span class="w">Implementation records</span></a>
+  <a class="nav" href="architecture.html" aria-current="page"><span class="n">15</span><span class="w">Architecture</span></a>
+  <div class="rail-foot"><a href="https://crispy-umbrella-o85wk21.pages.github.io/">Acadus plugin docs</a><br><a href="https://github.com/JetBrains-Research/acadus-exp">source on GitHub</a><br>MIT licensed</div>
+</nav>
+<main>
+  <article class="doc">
+    <div class="eyebrow"><b>Architecture</b><span>docs/architecture.md</span></div>
+    <h1 id="architecture">Architecture<a class="anchor" href="#architecture" title="Permanent link">#</a></h1>
+<p>acadus-exp runs a project's producers and records every run in one format. This
+page describes the design. Each part is marked <strong>built</strong> or <strong>planned</strong>; the
+plan is in the Acadus plugin repository's
+<code>docs/implementation-experimentation-plan.md</code>.</p>
+<h2 id="targets">Targets<a class="anchor" href="#targets" title="Permanent link">#</a></h2>
+<p>A target is a combination of three independent choices, plus settings. They
+nest: the scheduler starts the environment, which runs the producer.</p>
+<table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Options</th>
+<th>Entry point group</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Runner</td>
+<td><code>python</code>, <code>command</code></td>
+<td><code>acadus_exp.runners</code></td>
+<td>built</td>
+</tr>
+<tr>
+<td>Host</td>
+<td><code>local</code>, <code>ssh</code></td>
+<td><code>acadus_exp.hosts</code></td>
+<td>built</td>
+</tr>
+<tr>
+<td>Scheduler</td>
+<td><code>direct</code>, <code>slurm</code></td>
+<td><code>acadus_exp.schedulers</code></td>
+<td>both built</td>
+</tr>
+<tr>
+<td>Environment</td>
+<td><code>bare</code>, <code>venv</code>, <code>uv</code>, <code>conda</code>, <code>modules</code>, <code>docker</code>, <code>podman</code>, <code>apptainer</code></td>
+<td><code>acadus_exp.environments</code></td>
+<td>all built</td>
+</tr>
+<tr>
+<td>Tracker</td>
+<td>MLflow, W&amp;B (optional)</td>
+<td><code>acadus_exp.trackers</code></td>
+<td><code>mlflow</code> built; W&amp;B planned</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>A <strong>runner</strong> turns a producer into a command.</li>
+<li>A <strong>host</strong> is where commands run and files go: <code>run</code>, <code>put</code>, <code>get</code>, <code>exists</code>.
+  <code>ssh</code> uses a host alias from <code>~/.ssh/config</code>, OpenSSH with one shared control connection, and <code>rsync</code>; see <a href="remote.html">Remote hosts</a>.</li>
+<li>A <strong>scheduler</strong> starts a job and tracks it on one set of job states: <code>submit</code>,
+  <code>status</code>, <code>cancel</code>, <code>logs</code>. <code>direct</code> starts a detached process; <code>slurm</code> writes
+  an <code>sbatch</code> script.</li>
+<li>An <strong>environment</strong> wraps the command and reports its identity (image digest,
+  lockfile hash, interpreter version).</li>
+<li>A <strong>tracker</strong> mirrors parameters and metrics to an experiment tracker. <code>mlflow</code> is built, see <a href="trackers.html">Trackers</a>.</li>
+</ul>
+<p>The five interfaces are typing Protocols in <code>acadus_exp.interfaces</code>, each with an
+<code>api_version</code> (currently 1) and docstrings that fix argument and return types, error
+behaviour, cancellation, and idempotency. <code>acadus_exp.registry</code> finds the built-in
+implementations and the entry points of the five groups, and loads one only when its
+<code>api_version</code> matches and it has the interface's operations. An implementation that fails to
+import, declares another version, or lacks an operation is recorded with its reason and left
+out, and <code>doctor</code> reports it. The built-in implementations are registered in <code>pyproject.toml</code>
+and listed in the registry itself, so they load from a source checkout too. Nothing needs root on a host,
+and acadus-exp is never installed on one.</p>
+<p>Targets are configured in layers, later ones overriding earlier ones key by
+key: <code>~/.config/acadus/compute.yaml</code>, <code>.acadus/compute.yaml</code> (in git), and
+<code>.acadus/compute.local.yaml</code> (git-ignored). <strong>Built:</strong> the layers, the merge, the target
+model, its static validation (<a href="configuration.html">Compute configuration</a>), and <code>targets check</code> against this
+machine and against an ssh host.</p>
+<p>The manifest has two versions. <strong>Built:</strong> the reader for both, parameter resolution, and
+<code>manifest migrate</code> (<a href="manifest.html">The manifest</a>). The plugin reads version 1 only.</p>
+<h2 id="the-run-record">The run record<a class="anchor" href="#the-run-record" title="Permanent link">#</a></h2>
+<p>Every run, local or remote, ends as a JSON file in <code>.acadus/runs/</code> that the
+Acadus plugin and acadus-kb read.</p>
+<ul>
+<li><strong>Built:</strong> run record v2 and the <code>acadus-run/2</code> export, specified in
+  <a href="run-format.html">Run format</a>, with JSON Schemas, a reference implementation
+  (<code>acadus_exp.runformat</code>, <code>acadus_exp.fingerprint</code>), the stdlib-only host
+  helper, and shared fixtures. Version 1 records keep loading. acadus-exp owns
+  the format, and the plugin conforms to it through the fixtures.</li>
+<li><strong>Built:</strong> the record the artifact helper writes (<code>producer_id</code>, <code>script</code>,
+  <code>inputs</code>, <code>artifacts</code>, <code>exit_code</code>, <code>env_signature</code>, <code>timestamp</code>; see
+  <a href="artifacts.html">Artifacts</a>), a version 1 record, and the merge of those
+  records into the manifest.</li>
+<li><strong>Built:</strong> the commands that write version 2 records on a local or ssh target: <code>run</code>, <code>status</code>,
+  <code>logs</code>, <code>cancel</code>, <code>runs</code>, described in <a href="running.html">Running a producer</a>. A run
+  starts the host helper detached through the <code>direct</code> scheduler, and the record
+  is finalized from the helper's <code>status.json</code>. On an ssh host the code is shipped first (<code>code: sync</code>, <code>clone</code>, or
+<code>shared</code>), the artifacts come back after the job, and their hashes are checked against the helper's
+(<a href="remote.html">Remote hosts</a>). The <code>slurm</code> scheduler writes an <code>sbatch</code> script that runs the same helper, maps <code>squeue</code> and <code>sacct</code> states onto the run states, records the final Slurm state, and starts an experiment's runs as one job array. The <code>apptainer</code> and <code>modules</code> environments run on a cluster login node's tools.</li>
+</ul>
+<h2 id="interfaces">Interfaces<a class="anchor" href="#interfaces" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Part</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Command line: <code>doctor</code>, <code>emit-manifest</code>, <code>export</code>, <code>manifest check</code>, <code>manifest migrate</code>, <code>targets list</code>, <code>targets show</code>, <code>targets check</code>, <code>run</code>, <code>status</code>, <code>logs</code>, <code>cancel</code>, <code>runs</code> (with <code>--active</code>), <code>serve mcp</code>, <code>agent install</code>, <code>track push</code>, <code>track status</code>, <code>track import</code></td>
+<td>built</td>
+</tr>
+<tr>
+<td>Artifact helper <code>acadus_exp.artifact</code>, and the <code>acadus</code> import shim</td>
+<td>built</td>
+</tr>
+<tr>
+<td>Host helper <code>acadus_exp/helper/acadus_helper.py</code> (Python 3.8 or later, standard library only)</td>
+<td>built</td>
+</tr>
+<tr>
+<td>Experiments: sweeps over parameters and seeds on one target, concurrency and budget, aggregation, export to acadus-kb (<a href="experiments.html">Experiments</a>)</td>
+<td>built, with job arrays on Slurm</td>
+</tr>
+<tr>
+<td>MCP server <code>acadus-exp serve mcp</code> and <code>agent install</code></td>
+<td>built</td>
+</tr>
+<tr>
+<td>Tracker adapter MLflow (<a href="trackers.html">Trackers</a>)</td>
+<td>built</td>
+</tr>
+<tr>
+<td>Tracker adapter Weights &amp; Biases</td>
+<td>planned</td>
+</tr>
+</tbody>
+</table>
+<h2 id="status-against-the-plan-phases-0-to-3">Status against the plan, Phases 0 to 3<a class="anchor" href="#status-against-the-plan-phases-0-to-3" title="Permanent link">#</a></h2>
+<p>Everything in the acadus-exp parts of Phases 0 to 3 is built, with these exceptions.</p>
+<table>
+<thead>
+<tr>
+<th>Planned</th>
+<th>State</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tracker adapter for Weights &amp; Biases (Phase 3)</td>
+<td>Not built. The MLflow adapter ships as the extra <code>mlflow</code>; a W&amp;B adapter would register under <code>acadus_exp.trackers</code> the same way</td>
+</tr>
+<tr>
+<td>Plugin work of each phase (runner setting, Runs tab, target picker, Experiments view)</td>
+<td>Not part of this repository</td>
+</tr>
+<tr>
+<td>acadus-kb accepting <code>acadus-run/2</code> (Phase 0)</td>
+<td>Not part of this repository; the export is tested against a scratch acadus-kb when one is installed</td>
+</tr>
+<tr>
+<td>"Done when" checks on a GPU machine and a cluster (Phase 2, Phase 3)</td>
+<td>Run on the owner's testbed, a single-node Slurm machine with a GPU, and not on a multi-node cluster. The Phase 3 sweep (3 configurations with 5 seeds, one idea version, one Slurm job array with a <code>uv</code> environment, compared, mirrored to MLflow, and recorded as one result citing 15 runs in a scratch acadus-kb) ran on that testbed; see the <a href="support.html#phase-3-acceptance-sweep">support matrix</a></td>
+</tr>
+<tr>
+<td>Phase 1's Regenerate on a <code>uv</code> target and a Docker target</td>
+<td>Plugin work; the <code>uv</code> and <code>docker</code> targets themselves are tested here</td>
+</tr>
+</tbody>
+</table>
+<h2 id="layout-of-the-code">Layout of the code<a class="anchor" href="#layout-of-the-code" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Module</th>
+<th>What it holds</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>acadus_exp.cli</code></td>
+<td>The argparse command line and its JSON output</td>
+</tr>
+<tr>
+<td><code>acadus_exp.project</code></td>
+<td>Finding the folder that holds <code>.acadus/</code></td>
+</tr>
+<tr>
+<td><code>acadus_exp.artifact</code></td>
+<td><code>run_context</code>, <code>figure</code>, <code>value</code>, and the run record writer</td>
+</tr>
+<tr>
+<td><code>acadus_exp.manifest_emit</code></td>
+<td>The merge of run records into the manifest</td>
+</tr>
+<tr>
+<td><code>acadus_exp.runformat</code></td>
+<td>Run record v2: reading, writing, lifecycle, the <code>acadus-run/2</code> export</td>
+</tr>
+<tr>
+<td><code>acadus_exp.fingerprint</code></td>
+<td>The inputs hash, output hashes, canonical JSON, environment identity, the patch hash</td>
+</tr>
+<tr>
+<td><code>acadus_exp.schema</code></td>
+<td>The JSON Schemas of the record, the export, the experiment, the implementation record, and the bundle manifest</td>
+</tr>
+<tr>
+<td><code>acadus_exp.implementations</code></td>
+<td>The reader of implementation records and the match from a run to the implementation behind its producer</td>
+</tr>
+<tr>
+<td><code>acadus_exp.helper</code></td>
+<td>The host helper, one file for a remote host</td>
+</tr>
+<tr>
+<td><code>acadus_exp.manifest</code></td>
+<td>The manifest reader for versions 1 and 2, migration, and parameter resolution</td>
+</tr>
+<tr>
+<td><code>acadus_exp.compute</code></td>
+<td>The configuration layers, the merge, the target model, and its validation</td>
+</tr>
+<tr>
+<td><code>acadus_exp.interfaces</code></td>
+<td>The Runner, Host, Scheduler, Environment, and Tracker protocols and their value types</td>
+</tr>
+<tr>
+<td><code>acadus_exp.registry</code></td>
+<td>Discovery of built-in and entry point implementations</td>
+</tr>
+<tr>
+<td><code>acadus_exp.runners</code></td>
+<td>The <code>python</code> and <code>command</code> runners</td>
+</tr>
+<tr>
+<td><code>acadus_exp.tracking</code>, <code>acadus_exp.trackers</code></td>
+<td>The mirror to trackers (notes, <code>track</code> commands) and the adapters, <code>mlflow</code> among them</td>
+</tr>
+<tr>
+<td><code>acadus_exp.runs</code></td>
+<td>The run pipeline: start, track, finalize, cancel, logs</td>
+</tr>
+<tr>
+<td><code>acadus_exp.runstore</code></td>
+<td>Records, job files, and producer locks under <code>.acadus/</code></td>
+</tr>
+<tr>
+<td><code>acadus_exp.experiment</code></td>
+<td>The experiment file: reading, problems, expansion into configurations and planned runs</td>
+</tr>
+<tr>
+<td><code>acadus_exp.sweep</code></td>
+<td>The driver of an experiment: plan, state file, concurrency, budget, status, cancel, detach</td>
+</tr>
+<tr>
+<td><code>acadus_exp.aggregate</code></td>
+<td><code>compare</code> statistics and the aggregate artifact with its run record</td>
+</tr>
+<tr>
+<td><code>acadus_exp.bundle</code></td>
+<td>The export bundle and the <code>acadus-kb</code> command</td>
+</tr>
+<tr>
+<td><code>acadus_exp.experiment_cmds</code></td>
+<td>The <code>experiment</code> commands, shared by the command line and the MCP server</td>
+</tr>
+<tr>
+<td><code>acadus_exp.codeship</code></td>
+<td>Shipping a run's code to a host: the tree at the commit, the dirty patch, data links, the sync lock, <code>clone</code></td>
+</tr>
+<tr>
+<td><code>acadus_exp.checks</code></td>
+<td><code>targets check</code></td>
+</tr>
+<tr>
+<td><code>acadus_exp.hosts</code>, <code>schedulers</code>, <code>environments</code></td>
+<td><code>local</code>, <code>ssh</code>; <code>direct</code>, <code>slurm</code>; <code>bare</code>, <code>venv</code>, <code>uv</code>, <code>conda</code>, <code>modules</code>, <code>docker</code>, <code>podman</code>, <code>apptainer</code></td>
+</tr>
+<tr>
+<td><code>acadus_exp.mcp_server</code>, <code>acadus_exp.agents</code></td>
+<td>The MCP tools and server; registering the server with Claude Code and Codex</td>
+</tr>
+<tr>
+<td><code>acadus_exp.errors</code></td>
+<td><code>ExpError</code>, the failure of the command line</td>
+</tr>
+<tr>
+<td><code>acadus_exp.problems</code></td>
+<td>The located problem record shared by the checks</td>
+</tr>
+<tr>
+<td><code>acadus</code></td>
+<td>The deprecated import shim</td>
+</tr>
+</tbody>
+</table>
+  </article>
+  <nav class="pager"><a href="implementations.html"><span>previous</span>Implementation records</a></nav>
+</main>
+</div>
+</body>
+</html>

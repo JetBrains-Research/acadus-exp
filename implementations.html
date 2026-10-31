@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Implementation records#: acadus-exp</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="site.css">
+</head>
+<body class="">
+<div class="page">
+<nav class="rail" aria-label="Documentation">
+  <a class="brand" href="index.html"><span class="word">Acadus<span>.</span></span><span class="sub">acadus-exp 0.2.0 docs</span></a>
+  <a class="nav" href="index.html"><span class="n">01</span><span class="w">Overview</span></a>
+  <a class="nav" href="getting-started.html"><span class="n">02</span><span class="w">Getting started</span></a>
+  <a class="nav" href="artifacts.html"><span class="n">03</span><span class="w">Artifacts</span></a>
+  <a class="nav" href="manifest.html"><span class="n">04</span><span class="w">Manifest</span></a>
+  <a class="nav" href="configuration.html"><span class="n">05</span><span class="w">Compute configuration</span></a>
+  <a class="nav" href="running.html"><span class="n">06</span><span class="w">Running a producer</span></a>
+  <a class="nav" href="remote.html"><span class="n">07</span><span class="w">Remote hosts</span></a>
+  <a class="nav" href="support.html"><span class="n">08</span><span class="w">Support matrix</span></a>
+  <a class="nav" href="experiments.html"><span class="n">09</span><span class="w">Experiments</span></a>
+  <a class="nav" href="trackers.html"><span class="n">10</span><span class="w">Trackers</span></a>
+  <a class="nav" href="cli.html"><span class="n">11</span><span class="w">Commands</span></a>
+  <a class="nav" href="mcp.html"><span class="n">12</span><span class="w">MCP server</span></a>
+  <a class="nav" href="run-format.html"><span class="n">13</span><span class="w">Run format</span></a>
+  <a class="nav" href="implementations.html" aria-current="page"><span class="n">14</span><span class="w">Implementation records</span></a>
+  <a class="nav" href="architecture.html"><span class="n">15</span><span class="w">Architecture</span></a>
+  <div class="rail-foot"><a href="https://crispy-umbrella-o85wk21.pages.github.io/">Acadus plugin docs</a><br><a href="https://github.com/JetBrains-Research/acadus-exp">source on GitHub</a><br>MIT licensed</div>
+</nav>
+<main>
+  <article class="doc">
+    <div class="eyebrow"><b>Implementation records</b><span>docs/implementations.md</span></div>
+    <h1 id="implementation-records">Implementation records<a class="anchor" href="#implementation-records" title="Permanent link">#</a></h1>
+<p>An implementation record says what an agent built for a plan: on which branch, between which commits,
+which producers it added or changed, and which checks it ended with. The Acadus plugin writes the record
+when an implement job starts and updates it when the job ends, and commits it with the project. acadus-exp
+only reads it. It uses the record to tell a run's export which implementation stands behind the run's
+producer, so a result in acadus-kb can show which code tested an idea.</p>
+<p>The file is <code>.acadus/implementations/&lt;id&gt;.json</code>, in git. Its format name is <code>acadus-implementation/1</code> and
+its JSON Schema is <code>schema/implementation-1.schema.json</code>. Keys the format does not name are allowed and
+ignored.</p>
+<pre><code class="language-json">{
+  &quot;format&quot;: &quot;acadus-implementation/1&quot;,
+  &quot;id&quot;: &quot;impl-trust-probe-k3x9q2&quot;,
+  &quot;plan&quot;: &quot;plan-trust-probe-m4n8r1&quot;,
+  &quot;idea&quot;: {&quot;idea&quot;: &quot;idea-trust-calibration-probe-k3x9q2&quot;, &quot;version&quot;: 2, &quot;kb&quot;: &quot;kb-0123456789abcdefghjkmnpqrs&quot;},
+  &quot;agent&quot;: {&quot;job_id&quot;: &quot;job-20261031-001&quot;, &quot;engine&quot;: &quot;claude-cli&quot;, &quot;model&quot;: &quot;claude-opus-4&quot;},
+  &quot;branch&quot;: &quot;acadus/trust-probe&quot;,
+  &quot;base_commit&quot;: &quot;0123456789abcdef0123456789abcdef01234567&quot;,
+  &quot;head_commit&quot;: &quot;89abcdef0123456789abcdef0123456789abcdef&quot;,
+  &quot;producers&quot;: [&quot;train&quot;],
+  &quot;checks&quot;: [
+    {&quot;check&quot;: &quot;manifest-valid&quot;, &quot;status&quot;: &quot;passed&quot;, &quot;message&quot;: null},
+    {&quot;check&quot;: &quot;producer-declares-tests&quot;, &quot;status&quot;: &quot;passed&quot;, &quot;message&quot;: null},
+    {&quot;check&quot;: &quot;smoke-run&quot;, &quot;status&quot;: &quot;passed&quot;, &quot;message&quot;: &quot;train-2026-10-31T10-00-00-001&quot;}
+  ],
+  &quot;suggestions&quot;: [&quot;suggestion-k3x9q2&quot;],
+  &quot;state&quot;: &quot;done&quot;,
+  &quot;created_at&quot;: &quot;2026-10-31T09:00:00Z&quot;,
+  &quot;ended_at&quot;: &quot;2026-10-31T09:42:10Z&quot;
+}
+</code></pre>
+<h2 id="fields">Fields<a class="anchor" href="#fields" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Required</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>format</code></td>
+<td>string</td>
+<td>yes</td>
+<td><code>acadus-implementation/1</code></td>
+</tr>
+<tr>
+<td><code>id</code></td>
+<td>string</td>
+<td>yes</td>
+<td><code>impl-&lt;slug&gt;-&lt;6 characters&gt;</code>: lower-case letters, digits, and <code>-</code>, then a 6-character suffix of lower-case letters and digits. The file name is <code>&lt;id&gt;.json</code></td>
+</tr>
+<tr>
+<td><code>plan</code></td>
+<td>string</td>
+<td>yes</td>
+<td>The id of the plan in <code>.acadus/plans/</code> (1 to 128 characters of <code>A-Za-z0-9._:+-</code>, starting with a letter or digit)</td>
+</tr>
+<tr>
+<td><code>idea</code></td>
+<td>object</td>
+<td>yes</td>
+<td>The idea version the plan implements: <code>idea</code> (an id like <code>idea-&lt;slug&gt;-&lt;6 characters&gt;</code>), <code>version</code> (integer, 1 or more), and <code>kb</code> (optional, the id of the knowledge base, like <code>kb-&lt;26 characters&gt;</code>). The same shape as an entry of <code>tests</code> in the manifest</td>
+</tr>
+<tr>
+<td><code>agent</code></td>
+<td>object</td>
+<td>yes</td>
+<td><code>job_id</code> (the agent job), <code>engine</code> (for example <code>claude-cli</code>), and <code>model</code> (a string or <code>null</code>)</td>
+</tr>
+<tr>
+<td><code>branch</code></td>
+<td>string</td>
+<td>yes</td>
+<td>The branch the agent worked on</td>
+</tr>
+<tr>
+<td><code>base_commit</code></td>
+<td>string</td>
+<td>yes</td>
+<td>The commit the branch started from: a full object id (40 or 64 lower-case hexadecimal characters)</td>
+</tr>
+<tr>
+<td><code>head_commit</code></td>
+<td>string or null</td>
+<td>yes</td>
+<td>The last commit of the work, a full object id. <code>null</code> until the work ends; required for <code>state: done</code></td>
+</tr>
+<tr>
+<td><code>producers</code></td>
+<td>list of strings</td>
+<td>yes</td>
+<td>The producer ids the agent added or changed in the manifest</td>
+</tr>
+<tr>
+<td><code>checks</code></td>
+<td>list</td>
+<td>yes</td>
+<td>The definition-of-done checks, each <code>{check, status, message}</code>. <code>check</code> is a name (the plugin uses <code>manifest-valid</code>, <code>producer-declares-tests</code>, and <code>smoke-run</code>), <code>status</code> is <code>passed</code>, <code>failed</code>, or <code>skipped</code>, and <code>message</code> is a string or <code>null</code></td>
+</tr>
+<tr>
+<td><code>suggestions</code></td>
+<td>list of strings</td>
+<td>no</td>
+<td>The ids of the proposals filed in the knowledge base from the job's summary</td>
+</tr>
+<tr>
+<td><code>state</code></td>
+<td>string</td>
+<td>yes</td>
+<td><code>running</code>, <code>done</code>, <code>failed</code>, or <code>abandoned</code></td>
+</tr>
+<tr>
+<td><code>created_at</code></td>
+<td>string</td>
+<td>yes</td>
+<td>When the job started, an ISO 8601 time</td>
+</tr>
+<tr>
+<td><code>ended_at</code></td>
+<td>string or null</td>
+<td>yes</td>
+<td>When the work ended; <code>null</code> while <code>state</code> is <code>running</code>; a time for <code>done</code></td>
+</tr>
+</tbody>
+</table>
+<p>A record in state <code>running</code> has <code>head_commit: null</code> and <code>ended_at: null</code>. A <code>done</code> record has both. A
+<code>failed</code> or <code>abandoned</code> record may have a head commit, and acadus-exp never uses it.</p>
+<h2 id="which-implementation-is-behind-a-run">Which implementation is behind a run<a class="anchor" href="#which-implementation-is-behind-a-run" title="Permanent link">#</a></h2>
+<p><code>acadus-exp export</code> and <code>acadus-exp experiment export</code> look for the implementation of each run's
+producer. The match is the newest record that satisfies all of these:</p>
+<ol>
+<li><code>state</code> is <code>done</code>.</li>
+<li><code>producers</code> includes the run's producer id.</li>
+<li><code>head_commit</code> is the run's commit (<code>fingerprint.producedAtCommit</code>) or an ancestor of it, as
+   <code>git merge-base --is-ancestor HEAD_COMMIT RUN_COMMIT</code> says in the project's repository. A merge commit
+   counts: a branch merged into the run's history is an ancestor through the merge's second parent.</li>
+</ol>
+<p>"Newest" is by <code>ended_at</code>, then <code>created_at</code>, then <code>id</code>, largest first. The newest record that fails
+condition 3 does not hide an older one that passes. A head commit the repository does not know is skipped.</p>
+<p>When no record matches, the export has no <code>run.implementation</code>. A run outside git, or one with no commit
+(a dirty tree before the first commit), has none either. A dirty tree with a commit is matched on that
+commit.</p>
+<p>The export then holds, under <code>run</code>:</p>
+<pre><code class="language-json">&quot;implementation&quot;: {&quot;id&quot;: &quot;impl-trust-probe-k3x9q2&quot;, &quot;plan&quot;: &quot;plan-trust-probe-m4n8r1&quot;,
+                   &quot;idea&quot;: &quot;acadus-kb:kb-0123456789abcdefghjkmnpqrs/idea-trust-calibration-probe-k3x9q2@2&quot;,
+                   &quot;base_commit&quot;: &quot;0123456789abcdef0123456789abcdef01234567&quot;,
+                   &quot;head_commit&quot;: &quot;89abcdef0123456789abcdef0123456789abcdef&quot;}
+</code></pre>
+<p><code>idea</code> is <code>idea@version</code>, with the <code>acadus-kb:&lt;kb id&gt;/</code> prefix when the record names the knowledge base.
+The commit range <code>base_commit..head_commit</code> is what acadus-kb shows as the code that tested the idea. The
+checks, the agent, the branch, and the suggestions stay in the project. See <a href="run-format.html">Run format</a>.</p>
+<h2 id="what-the-plugin-writes">What the plugin writes<a class="anchor" href="#what-the-plugin-writes" title="Permanent link">#</a></h2>
+<ul>
+<li>At the start of an implement job, a record with <code>state: running</code>, <code>head_commit: null</code>, and
+  <code>ended_at: null</code>, committed on the job's branch or kept untracked until the end.</li>
+<li>At the end, <code>head_commit</code> (the branch's tip after the agent's last commit), <code>producers</code>, <code>checks</code>,
+  <code>state</code>, and <code>ended_at</code>, committed on the branch so the record travels with the code. The record's own
+  commit comes after <code>head_commit</code>, so a run at a later commit still matches.</li>
+<li><code>abandoned</code> when a person drops the job, so its commits never match a run.</li>
+</ul>
+<p>The reader reports a file that fails the schema, or whose <code>id</code> differs from its file name, and skips it:
+a bad record never blocks an export.</p>
+  </article>
+  <nav class="pager"><a href="run-format.html"><span>previous</span>Run format</a><a href="architecture.html" style="text-align:right"><span>next</span>Architecture</a></nav>
+</main>
+</div>
+</body>
+</html>

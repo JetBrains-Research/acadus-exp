@@ -1,0 +1,1100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Run format#: acadus-exp</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="site.css">
+</head>
+<body class="">
+<div class="page">
+<nav class="rail" aria-label="Documentation">
+  <a class="brand" href="index.html"><span class="word">Acadus<span>.</span></span><span class="sub">acadus-exp 0.2.0 docs</span></a>
+  <a class="nav" href="index.html"><span class="n">01</span><span class="w">Overview</span></a>
+  <a class="nav" href="getting-started.html"><span class="n">02</span><span class="w">Getting started</span></a>
+  <a class="nav" href="artifacts.html"><span class="n">03</span><span class="w">Artifacts</span></a>
+  <a class="nav" href="manifest.html"><span class="n">04</span><span class="w">Manifest</span></a>
+  <a class="nav" href="configuration.html"><span class="n">05</span><span class="w">Compute configuration</span></a>
+  <a class="nav" href="running.html"><span class="n">06</span><span class="w">Running a producer</span></a>
+  <a class="nav" href="remote.html"><span class="n">07</span><span class="w">Remote hosts</span></a>
+  <a class="nav" href="support.html"><span class="n">08</span><span class="w">Support matrix</span></a>
+  <a class="nav" href="experiments.html"><span class="n">09</span><span class="w">Experiments</span></a>
+  <a class="nav" href="trackers.html"><span class="n">10</span><span class="w">Trackers</span></a>
+  <a class="nav" href="cli.html"><span class="n">11</span><span class="w">Commands</span></a>
+  <a class="nav" href="mcp.html"><span class="n">12</span><span class="w">MCP server</span></a>
+  <a class="nav" href="run-format.html" aria-current="page"><span class="n">13</span><span class="w">Run format</span></a>
+  <a class="nav" href="implementations.html"><span class="n">14</span><span class="w">Implementation records</span></a>
+  <a class="nav" href="architecture.html"><span class="n">15</span><span class="w">Architecture</span></a>
+  <div class="rail-foot"><a href="https://crispy-umbrella-o85wk21.pages.github.io/">Acadus plugin docs</a><br><a href="https://github.com/JetBrains-Research/acadus-exp">source on GitHub</a><br>MIT licensed</div>
+</nav>
+<main>
+  <article class="doc">
+    <div class="eyebrow"><b>Run format</b><span>docs/run-format.md</span></div>
+    <h1 id="run-format">Run format<a class="anchor" href="#run-format" title="Permanent link">#</a></h1>
+<p>This page specifies run record version 2, its fingerprint rules, and the
+<code>acadus-run/2</code> export. acadus-exp owns the format. The reference implementation
+is <code>acadus_exp.runformat</code> (records, lifecycle, export) and <code>acadus_exp.fingerprint</code>
+(hashes), and the Acadus plugin's built-in runner conforms to it through the
+shared fixtures in <code>fixtures/run-format/</code>. The words "must" and "may" are used
+in their RFC 2119 sense.</p>
+<p>Two JSON Schemas ship with the package (draft 2020-12, unknown keys allowed):
+<code>acadus_exp/schema/run-record-2.schema.json</code> and
+<code>acadus_exp/schema/acadus-run-2.schema.json</code>.</p>
+<h2 id="overview">Overview<a class="anchor" href="#overview" title="Permanent link">#</a></h2>
+<table>
+<thead>
+<tr>
+<th>Artifact</th>
+<th>Where</th>
+<th>Written by</th>
+<th>Read by</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Run record</td>
+<td><code>.acadus/runs/&lt;run id&gt;.json</code></td>
+<td>acadus-exp, the plugin's built-in runner</td>
+<td>plugin, acadus-exp, <code>emit-manifest</code></td>
+</tr>
+<tr>
+<td>Logs</td>
+<td><code>.acadus/runs/&lt;run id&gt;.out</code>, <code>.err</code></td>
+<td>the runner</td>
+<td>plugin</td>
+</tr>
+<tr>
+<td>Export</td>
+<td><code>.acadus/exports/&lt;run id&gt;.json</code></td>
+<td><code>acadus-exp export</code>, the plugin</td>
+<td>acadus-kb</td>
+</tr>
+<tr>
+<td>Host status</td>
+<td><code>&lt;run dir&gt;/status.json</code> on the host</td>
+<td>the host helper</td>
+<td>acadus-exp</td>
+</tr>
+</tbody>
+</table>
+<p>A record without <code>schema_version</code> is version 1, the format the plugin wrote
+before this page existed. Every version 1 field keeps its name and meaning in
+version 2.</p>
+<h2 id="the-run-record">The run record<a class="anchor" href="#the-run-record" title="Permanent link">#</a></h2>
+<p>A record is one JSON object, written as UTF-8. Absent keys mean the "if absent"
+column. A writer leaves a key out when it has no value, and a reader treats a
+JSON <code>null</code> like an absent key. Unknown keys must be kept when a record is
+rewritten. One exception to "leave a key out when it has no value": a version 2
+record always carries the key <code>timestamp</code>, as <code>null</code> when there is no time, so a
+writer that omits nulls must still emit it.</p>
+<h3 id="fields-from-version-1">Fields from version 1<a class="anchor" href="#fields-from-version-1" title="Permanent link">#</a></h3>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Required</th>
+<th>Meaning</th>
+<th>If absent</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>producer_id</code></td>
+<td>string</td>
+<td>yes</td>
+<td>The producer's id in the manifest</td>
+<td>none, the record is unreadable</td>
+</tr>
+<tr>
+<td><code>script</code></td>
+<td>string</td>
+<td>no</td>
+<td>The producer's script, relative to the project root. An absolute path means the script is outside the project</td>
+<td>none</td>
+</tr>
+<tr>
+<td><code>inputs</code></td>
+<td>list of string</td>
+<td>no</td>
+<td>The producer's declared inputs and globs, as the manifest had them</td>
+<td><code>[]</code></td>
+</tr>
+<tr>
+<td><code>artifacts</code></td>
+<td>list of artifact</td>
+<td>no</td>
+<td>The declared artifacts: <code>id</code>, <code>kind</code> (<code>figure</code> or <code>value</code>), <code>path</code>, and for a value <code>selector</code> and <code>format</code>, both optional</td>
+<td><code>[]</code></td>
+</tr>
+<tr>
+<td><code>exit_code</code></td>
+<td>integer</td>
+<td>no</td>
+<td>The command's exit code. Left out while the run is <code>queued</code> or <code>running</code>, and when the command never started</td>
+<td>v1 record: <code>0</code>. v2 record: none. An absent <code>exit_code</code> in a v2 record means the run never produced one; the default of 0 applies only to version 1 records</td>
+</tr>
+<tr>
+<td><code>env_signature</code></td>
+<td>object</td>
+<td>no</td>
+<td><code>python_version</code>, <code>interpreter_path</code>, <code>deps_hash</code>, each optional. Kept for readers of version 1. A version 2 writer leaves out <code>interpreter_path</code>. It is not part of the fingerprint in version 2</td>
+<td>none</td>
+</tr>
+<tr>
+<td><code>timestamp</code></td>
+<td>string or null</td>
+<td>yes in v2: the key must be present, and its value may be null</td>
+<td>When the run was created: its id's time as an ISO-8601 UTC instant. In version 1 this was the start</td>
+<td>v1 record: the time inside <code>run_id</code>, else none. A v2 record without the key is invalid</td>
+</tr>
+<tr>
+<td><code>duration_ms</code></td>
+<td>integer</td>
+<td>no</td>
+<td>Milliseconds from <code>started_at</code> to <code>ended_at</code></td>
+<td>none</td>
+</tr>
+<tr>
+<td><code>stdout_file</code>, <code>stderr_file</code></td>
+<td>string</td>
+<td>no</td>
+<td>File names (in <code>.acadus/runs/</code>) of the captured streams. Absent when the stream was empty</td>
+<td>none</td>
+</tr>
+<tr>
+<td><code>timed_out</code></td>
+<td>boolean</td>
+<td>no</td>
+<td>The run was stopped for exceeding its time limit</td>
+<td><code>false</code></td>
+</tr>
+<tr>
+<td><code>cancelled</code></td>
+<td>boolean</td>
+<td>no</td>
+<td>The run was stopped on request</td>
+<td><code>false</code></td>
+</tr>
+<tr>
+<td><code>run_id</code></td>
+<td>string</td>
+<td>yes</td>
+<td>The record's stable id, see "Run ids"</td>
+<td>the file name without <code>.json</code></td>
+</tr>
+<tr>
+<td><code>inputs_hash</code></td>
+<td>string</td>
+<td>no</td>
+<td>The inputs hash right after the run, see "The inputs hash"</td>
+<td>none. A record without it cannot be exported</td>
+</tr>
+<tr>
+<td><code>outputs_hash</code></td>
+<td>map of string</td>
+<td>no</td>
+<td>Artifact id to output hash, for the artifacts this run wrote</td>
+<td><code>{}</code></td>
+</tr>
+<tr>
+<td><code>produced_at_commit</code></td>
+<td>string</td>
+<td>no</td>
+<td>The full <code>HEAD</code> object id of the repository holding the script (40 or 64 lower-case hex digits). Absent outside git and before the first commit</td>
+<td>none</td>
+</tr>
+<tr>
+<td><code>produced_at</code></td>
+<td>string</td>
+<td>no</td>
+<td>When the fingerprint was taken, an ISO-8601 UTC instant</td>
+<td>none</td>
+</tr>
+<tr>
+<td><code>produced_dirty</code></td>
+<td>boolean</td>
+<td>no</td>
+<td>The run used code that no commit holds, see "The dirty flag and the patch hash"</td>
+<td><code>false</code></td>
+</tr>
+<tr>
+<td><code>in_git</code></td>
+<td>boolean</td>
+<td>no</td>
+<td><code>false</code> when the project is not under git</td>
+<td><code>true</code></td>
+</tr>
+<tr>
+<td><code>repo_root</code></td>
+<td>string</td>
+<td>no</td>
+<td>Where the repository that holds the script is, relative to the project root, when it is not the project root's own repository</td>
+<td>none</td>
+</tr>
+<tr>
+<td><code>tests</code></td>
+<td>list of object</td>
+<td>no</td>
+<td>The producer's <code>tests</code> declaration when the run started: <code>{kb?, idea, version}</code></td>
+<td><code>[]</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="fields-added-in-version-2">Fields added in version 2<a class="anchor" href="#fields-added-in-version-2" title="Permanent link">#</a></h3>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Required</th>
+<th>Meaning</th>
+<th>If absent</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>schema_version</code></td>
+<td>integer</td>
+<td>yes</td>
+<td><code>2</code></td>
+<td>the record is version 1</td>
+</tr>
+<tr>
+<td><code>runner</code></td>
+<td>string</td>
+<td>yes</td>
+<td><code>acadus-exp</code> or <code>built-in</code></td>
+<td><code>built-in</code> (version 1 records)</td>
+</tr>
+<tr>
+<td><code>state</code></td>
+<td>string</td>
+<td>yes</td>
+<td>The lifecycle state, see "Lifecycle"</td>
+<td>derived, see "Reading a version 1 record"</td>
+</tr>
+<tr>
+<td><code>state_history</code></td>
+<td>list of <code>{state, at}</code></td>
+<td>yes</td>
+<td>Every state the run entered, oldest first, each with an ISO-8601 UTC instant. A version 2 writer always writes at least the first state</td>
+<td>derived</td>
+</tr>
+<tr>
+<td><code>fingerprint_version</code></td>
+<td>integer</td>
+<td>no</td>
+<td><code>1</code> or <code>2</code>: which rules produced <code>inputs_hash</code></td>
+<td><code>2</code> in a version 2 record, <code>1</code> in a version 1 record</td>
+</tr>
+<tr>
+<td><code>target</code></td>
+<td>object</td>
+<td>no</td>
+<td>The resolved target: <code>name</code>, and <code>host</code>, <code>scheduler</code>, <code>environment</code>, each an object with a <code>kind</code> and the kind's settings (for example <code>{"kind": "ssh", "alias": "delftblue"}</code>). It holds no secrets: no keys, tokens, or passwords, and environment variable values are left out</td>
+<td>none</td>
+</tr>
+<tr>
+<td><code>job_id</code></td>
+<td>string</td>
+<td>no</td>
+<td>The scheduler's id (a Slurm job id, <code>ARRAY_TASK</code> for a task of a job array, or the process id on a <code>direct</code> scheduler)</td>
+<td>none</td>
+</tr>
+<tr>
+<td><code>scheduler_state</code></td>
+<td>string</td>
+<td>no</td>
+<td>The scheduler's own final state word for the job, set when the run ends: a Slurm state (<code>COMPLETED</code>, <code>FAILED</code>, <code>TIMEOUT</code>, <code>OUT_OF_MEMORY</code>, <code>CANCELLED</code>, <code>NODE_FAIL</code>, ...). Absent for <code>direct</code> runs and when the scheduler could not say</td>
+<td>none</td>
+</tr>
+<tr>
+<td><code>command</code></td>
+<td>list of string</td>
+<td>no</td>
+<td>The argument vector that was run, after the environment wrapped it</td>
+<td>none</td>
+</tr>
+<tr>
+<td><code>cwd</code></td>
+<td>string</td>
+<td>no</td>
+<td>The working directory on the host</td>
+<td>none</td>
+</tr>
+<tr>
+<td><code>host_name</code></td>
+<td>string</td>
+<td>no</td>
+<td>The host's own name, as <code>hostname</code> reports it</td>
+<td>none</td>
+</tr>
+<tr>
+<td><code>params</code></td>
+<td>object</td>
+<td>no</td>
+<td>The producer's resolved parameters. Absent and <code>{}</code> mean the same</td>
+<td>none</td>
+</tr>
+<tr>
+<td><code>seed</code></td>
+<td>integer</td>
+<td>no</td>
+<td>The run's random seed</td>
+<td>none</td>
+</tr>
+<tr>
+<td><code>experiment_id</code></td>
+<td>string</td>
+<td>no</td>
+<td>The experiment that started the run</td>
+<td>none</td>
+</tr>
+<tr>
+<td><code>environment_identity</code></td>
+<td>object</td>
+<td>no</td>
+<td><code>{kind, identity, details?}</code>, see "Environment identity"</td>
+<td>none</td>
+</tr>
+<tr>
+<td><code>stdout_hash</code>, <code>stderr_hash</code></td>
+<td>string</td>
+<td>no</td>
+<td>Hash of each captured stream, see "Logs"</td>
+<td>none</td>
+</tr>
+<tr>
+<td><code>patch_hash</code></td>
+<td>string</td>
+<td>no</td>
+<td>Hash of the dirty patch. Present exactly when <code>produced_dirty</code> is true and the patch could be computed</td>
+<td>none</td>
+</tr>
+<tr>
+<td><code>started_at</code></td>
+<td>string</td>
+<td>no</td>
+<td>When the command started (the state became <code>running</code>)</td>
+<td>none</td>
+</tr>
+<tr>
+<td><code>ended_at</code></td>
+<td>string</td>
+<td>no</td>
+<td>When the run reached <code>finished</code>, <code>failed</code>, or <code>cancelled</code></td>
+<td>none</td>
+</tr>
+</tbody>
+</table>
+<p>Hashes in a version 2 record are <code>sha256:</code> followed by 64 lower-case hex digits.</p>
+<h3 id="lifecycle">Lifecycle<a class="anchor" href="#lifecycle" title="Permanent link">#</a></h3>
+<p>States: <code>queued</code> (accepted, not started), <code>running</code>, <code>finished</code> (exit code 0),
+<code>failed</code> (nonzero exit code, a timeout, or a command that never started),
+<code>cancelled</code> (stopped on request), <code>lost</code> (the host or job vanished and its
+outcome is unknown).</p>
+<table>
+<thead>
+<tr>
+<th>From</th>
+<th>Allowed to</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>queued</code></td>
+<td><code>running</code>, <code>failed</code>, <code>cancelled</code>, <code>lost</code></td>
+</tr>
+<tr>
+<td><code>running</code></td>
+<td><code>finished</code>, <code>failed</code>, <code>cancelled</code>, <code>lost</code></td>
+</tr>
+<tr>
+<td><code>lost</code></td>
+<td><code>finished</code>, <code>failed</code>, <code>cancelled</code> (the status file turned up later)</td>
+</tr>
+<tr>
+<td><code>finished</code>, <code>failed</code>, <code>cancelled</code></td>
+<td>nothing</td>
+</tr>
+</tbody>
+</table>
+<p>A move to the state a run is already in is refused. A change to a record
+appends to <code>state_history</code>, sets <code>started_at</code> on the first <code>running</code>, sets
+<code>ended_at</code> and <code>duration_ms</code> on a terminal state, and sets <code>cancelled</code> on
+<code>cancelled</code>. <code>finished</code> needs exit code 0 (or none), no timeout, and no
+cancellation. <code>failed</code> needs a nonzero exit code, a timeout, or no exit code at
+all (the command never started). <code>timed_out</code> runs end <code>failed</code>.</p>
+<p>Only <code>finished</code>, <code>failed</code>, and <code>cancelled</code> runs have an <code>inputs_hash</code>
+guaranteed, and only those can be exported.</p>
+<p>A writer replaces the record atomically: it writes a temporary file in the same
+folder and renames it over the record, so a reader sees the old file or the new
+one.</p>
+<h3 id="run-ids">Run ids<a class="anchor" href="#run-ids" title="Permanent link">#</a></h3>
+<p>A run id is <code>&lt;producer id&gt;-&lt;UTC time&gt;</code> where the time is
+<code>yyyy-MM-dd'T'HH-mm-ss-SSS</code> (UTC, to the millisecond, no colons), for example
+<code>train-2026-10-31T12-30-45-123</code>. If a run of any producer already claimed that
+name, the runner appends <code>-2</code>, then <code>-3</code>, and so on. A runner claims a name by
+creating the empty file <code>&lt;run id&gt;.json</code> in <code>.acadus/runs/</code> with an exclusive
+create (it fails when the file exists), and the record overwrites that file
+when the run ends. Readers skip empty <code>.json</code> files. The id is also the file
+name, and <code>run_id</code> in the record equals it for every run written by version 1
+runners of the plugin and by version 2 runners.</p>
+<h2 id="fingerprint-rules">Fingerprint rules<a class="anchor" href="#fingerprint-rules" title="Permanent link">#</a></h2>
+<p>A fingerprint is the inputs hash plus the output hashes, the commit, and the
+dirty flag. This section is the contract a second implementation reproduces
+byte for byte.</p>
+<h3 id="conventions">Conventions<a class="anchor" href="#conventions" title="Permanent link">#</a></h3>
+<ul>
+<li>A hash is <code>sha256:</code> plus the lower-case hex SHA-256 digest of the bytes
+  described.</li>
+<li>Text is UTF-8. A hashed path is the string as the manifest wrote it (explicit
+  paths) or as <code>/</code>-separated project-relative text (glob matches).</li>
+<li>"Sorted" means sorted by UTF-16 code units, the order of Kotlin's
+  <code>String.compareTo</code> and Java's <code>String.compareTo</code>. A character outside the
+  Basic Multilingual Plane sorts by its surrogate pair, so U+1F600 sorts before
+  U+FF5E. A Python implementation sorts with <code>s.encode("utf-16-be")</code> as the key.</li>
+<li>Files are read as bytes, in chunks of any size. Symbolic links to files are
+  followed.</li>
+<li>The project root is the folder that holds <code>.acadus/</code>. All paths are relative
+  to it.</li>
+</ul>
+<h3 id="the-inputs-hash">The inputs hash<a class="anchor" href="#the-inputs-hash" title="Permanent link">#</a></h3>
+<p>The inputs hash is the SHA-256 of the concatenation of these byte sections, in
+this order, with no separators between sections unless one is shown:</p>
+<ol>
+<li><strong>Input files.</strong> Build the set of paths:</li>
+<li>each explicit input (an entry of <code>inputs</code> that contains none of <code>*</code>, <code>?</code>,
+     <code>[</code>);</li>
+<li>the producer's <code>script</code>, unless it is already in <code>inputs</code>;</li>
+<li>each entry of <code>args</code> that does not start with <code>-</code> and names an existing
+     file or folder under the project root;</li>
+<li>each file under the project root whose path matches an input glob (an entry
+     of <code>inputs</code> that contains <code>*</code>, <code>?</code>, or <code>[</code>).</li>
+</ol>
+<p>Remove duplicates and sort. For each path in order whose file exists and is
+   a regular file (a folder or a missing path is skipped), add the UTF-8 bytes
+   of the path, then the ASCII bytes of the file's hash (<code>sha256:...</code>).</p>
+<p>Glob matching uses <code>java.nio</code> <code>glob:</code> syntax on the file's <code>/</code>-separated
+   path relative to the project root: <code>*</code> and <code>?</code> stay inside one path
+   segment, <code>**</code> crosses <code>/</code>, <code>[abc]</code>, <code>[a-c]</code>, <code>[!a-c]</code> are classes, <code>{a,b}</code>
+   alternates (no nesting), <code>\</code> escapes. A pattern such as <code>**/*.csv</code> needs at
+   least one folder in front of the file name. The walk covers every regular
+   file under the root, leaving out any file or folder named <code>.git</code>, <code>.hg</code>,
+   <code>.svn</code>, <code>CVS</code>, <code>_svn</code>, <code>__pycache__</code>, <code>.DS_Store</code>, <code>vssver.scc</code>,
+   <code>vssver2.scc</code>, ending in <code>~</code>, or ending in <code>.pyc</code>, <code>.pyo</code>, <code>.rbc</code>, <code>.yarb</code>.
+   It does not enter symbolic links to folders. The glob patterns themselves are
+   not hashed, only the files they match.</p>
+<ol>
+<li><strong>Args.</strong> If <code>args</code> is not empty, the UTF-8 bytes of the arguments joined by
+   a NUL byte (<code>U+0000</code>). An empty list adds nothing.</li>
+<li><strong>Env.</strong> If the producer's <code>env</code> map is not empty, the UTF-8 bytes of
+   <code>key=value</code> pairs, sorted by key, joined by a NUL byte.</li>
+<li><strong>Environment.</strong> The UTF-8 bytes of <code>NUL "environment:" kind ";" identity</code>
+   (see "Environment identity"). This section replaces version 1's interpreter
+   signature.</li>
+<li><strong>Params.</strong> If <code>params</code> is not empty: <code>NUL "params:"</code> and the canonical JSON
+   of the map (see "Params and seed").</li>
+<li><strong>Seed.</strong> If a seed is present: <code>NUL "seed:"</code> and the seed in decimal.</li>
+</ol>
+<p>The result is <code>sha256:</code> plus the digest. Sections 1 to 3 are version 1's
+algorithm unchanged; section 4 takes the place of the final <code>envSignature</code>
+section; sections 5 and 6 are new. With a version 1 signature string in place
+of sections 4 to 6 the algorithm reproduces a version 1 hash, which is how the
+fixtures check the parts that stayed.</p>
+<h3 id="environment-identity">Environment identity<a class="anchor" href="#environment-identity" title="Permanent link">#</a></h3>
+<p><code>environment_identity</code> replaces the interpreter's path, which belongs to one
+machine. It is an object <code>{kind, identity, details?}</code>.</p>
+<ul>
+<li><code>kind</code> is one of <code>bare</code>, <code>venv</code>, <code>uv</code>, <code>conda</code>, <code>modules</code>, <code>docker</code>,
+  <code>podman</code>, <code>apptainer</code>.</li>
+<li><code>identity</code> is a non-empty string with no machine-specific paths. It is
+  opaque to the hash: two runs have the same environment when <code>kind</code> and
+  <code>identity</code> are equal. The recommended form is <code>key=value</code> pairs sorted by
+  key and joined by <code>;</code>:</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Kind</th>
+<th>Identity</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>bare</code>, <code>venv</code>, <code>uv</code>, <code>conda</code></td>
+<td><code>python=&lt;version&gt;</code>, and <code>lock=&lt;hash of the lockfile or pip freeze&gt;</code> when known, for example <code>lock=sha256:3f...;python=3.12.4</code></td>
+</tr>
+<tr>
+<td><code>modules</code></td>
+<td><code>modules=&lt;name/version,...&gt;</code> sorted, then <code>python=&lt;version&gt;</code></td>
+</tr>
+<tr>
+<td><code>docker</code>, <code>podman</code>, <code>apptainer</code></td>
+<td><code>image=&lt;digest&gt;</code>, for example <code>image=sha256:ab...</code>. A tag is not an identity: resolve it to a digest</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><code>details</code> is informational (an interpreter path, an image tag, a lockfile
+  name) and is never hashed or exported.</li>
+</ul>
+<p>Only <code>kind</code> and <code>identity</code> enter the inputs hash, as
+<code>NUL "environment:" kind ";" identity</code>. A version 2 inputs hash cannot be
+computed without an environment identity. A runner that cannot determine one
+uses <code>bare</code> with <code>python=unknown</code>, and the record says so in <code>details</code>.</p>
+<h3 id="params-and-seed">Params and seed<a class="anchor" href="#params-and-seed" title="Permanent link">#</a></h3>
+<p><code>params</code> is the producer's resolved parameters, a JSON object. Its canonical
+JSON is a subset of RFC 8785 (JCS):</p>
+<ul>
+<li>No whitespace.</li>
+<li>Object keys sorted by UTF-16 code units, at every depth.</li>
+<li>Strings in double quotes with these escapes only: <code>\"</code>, <code>\\</code>, <code>\b</code>, <code>\t</code>,
+  <code>\n</code>, <code>\f</code>, <code>\r</code>, and <code>\u00xx</code> (lower-case hex) for the other characters
+  below U+0020. Everything else, including non-ASCII characters and <code>/</code>, is
+  written as is.</li>
+<li>Numbers as ECMAScript prints them (<code>Number.prototype.toString</code>): <code>1.0</code> is
+  <code>1</code>, <code>1e21</code> is <code>1e+21</code>, <code>1e-7</code> is <code>1e-7</code>, <code>0.1</code> is <code>0.1</code>. NaN and infinities
+  are not allowed. Integers beyond 2^53 - 1 are not allowed; pass them as
+  strings.</li>
+<li><code>true</code>, <code>false</code>, <code>null</code> in lower case. Arrays keep their order.</li>
+</ul>
+<p>Params in a different key order give the same hash. An empty map and an absent
+<code>params</code> give the same hash. <code>seed</code> is an integer; seed <code>0</code> is a seed.</p>
+<h3 id="outputs-hash">Outputs hash<a class="anchor" href="#outputs-hash" title="Permanent link">#</a></h3>
+<p>The outputs hash of one artifact is version 1's, so existing graph
+fingerprints keep their meaning.</p>
+<ul>
+<li>A figure, or a value without a <code>selector</code>: the hash of the file's bytes.</li>
+<li>A value with a <code>selector</code>: the hash of the UTF-8 bytes of its formatted
+  value (below).</li>
+<li>No hash when the file does not exist or is not a regular file, or when the
+  selector finds nothing. The entry is left out of <code>outputs_hash</code>.</li>
+</ul>
+<p>A run's <code>outputs_hash</code> holds only the artifacts the run wrote: a file whose
+modification time (in milliseconds, truncated) is at or after the run's start
+(<code>started_at</code> in milliseconds) is this run's. A file last modified earlier has
+no entry.</p>
+<p><strong>Where value artifacts are hashed.</strong> The host helper hashes files only, and
+reports a hash of the file's bytes for every artifact it finds written. For a
+value artifact with a selector, the client hashes the formatted value after it
+fetches the file, and compares the helper's file hash with the hash of the
+fetched bytes. The reason is the format rules below: they follow Java's
+<code>String.format</code>, which a stdlib-only helper on an old Python cannot be asked to
+reproduce, and a value file is small, so fetching it costs nothing. Figures
+and files without a selector are hashed on the host, and the hash is checked
+after the fetch.</p>
+<h4 id="selectors">Selectors<a class="anchor" href="#selectors" title="Permanent link">#</a></h4>
+<p>The file is decoded as UTF-8 (invalid bytes become U+FFFD). The selector prefix
+picks the extractor: <code>csv:</code> is the CSV selector, anything else is the JSON
+selector.</p>
+<p><strong>JSON selector.</strong> Mirrors the plugin's <code>JsonSelector</code>. After trimming
+whitespace, the selector starts with <code>$</code> or <code>json:</code>, and the rest is a
+sequence of <code>.key</code> (a key runs up to the next <code>.</code> or <code>[</code>, and must not be
+empty) and <code>[n]</code> (<code>n</code> an integer in the 32-bit range, with an optional sign).
+<code>$</code> alone selects the root. The file is parsed as JSON; for a duplicate key
+the last value wins. The value is:</p>
+<ul>
+<li>a string: its text, unquoted;</li>
+<li>a number: its literal text as written in the file (<code>0.50</code> stays <code>0.50</code>,
+  <code>1E3</code> stays <code>1E3</code>);</li>
+<li><code>true</code>, <code>false</code>, <code>null</code>: those words;</li>
+<li>an object or array: compact JSON (no whitespace, keys in file order, numbers
+  as written, strings quoted with <code>"</code>, <code>\\</code>, <code>\n</code>, <code>\t</code>, <code>\r</code>, <code>\b</code> escaped
+  and other control characters as <code>\u00xx</code>).</li>
+</ul>
+<p>Nothing is found when the file is not JSON, the selector does not parse, a key
+is missing, an index is negative or out of range, or a key is applied to an
+array (or an index to an object).</p>
+<p><strong>CSV selector.</strong> Mirrors <code>CsvSelector</code>: <code>csv:col=&lt;name or index&gt;,row=&lt;index or
+last&gt;</code>. Whitespace around the parts is trimmed; the last <code>col=</code> and <code>row=</code>
+win. Split the text into lines at <code>\r\n</code>, <code>\n</code>, or <code>\r</code>, dropping lines that
+are blank (only whitespace). The first remaining line is the header; the rest
+are rows (no rows means nothing found). A line is split at commas that are
+outside double quotes, and quote characters are removed from the fields
+(there is no way to write a literal quote). <code>col</code> that parses as an integer is
+a 0-based index; otherwise it names the header column, compared after
+trimming and ignoring case (per-character Unicode case folding). <code>row</code> is
+<code>last</code> (any case) or a 0-based index into the rows. The result is the cell
+trimmed. A negative index, an index out of range, or a missing column finds
+nothing. Trimming and "whitespace" follow Kotlin's <code>Char.isWhitespace</code> (Java
+whitespace plus all Unicode space separators, including the no-break space).</p>
+<h4 id="formats">Formats<a class="anchor" href="#formats" title="Permanent link">#</a></h4>
+<p>A format turns the extracted text into the formatted value. With no format, or
+when the text is not a number, the text is the value. A number is text that
+Kotlin's <code>toDoubleOrNull()</code> accepts: optional surrounding whitespace (up to
+U+0020), a sign, then <code>NaN</code>, <code>Infinity</code>, a decimal with optional exponent and
+optional <code>f</code>/<code>F</code>/<code>d</code>/<code>D</code> suffix, or a hexadecimal float. The branches run in
+this order, on the first that applies:</p>
+<ol>
+<li>The format starts with <code>%</code>: it is a Java format string applied to the
+   number as a <code>double</code>.</li>
+<li>The format ends with <code>%</code>: drop the <code>%</code>, drop one leading <code>.</code>, and read the
+   rest as a precision (an integer; 2 if it is not one). The value is the
+   number times 100 (a double multiplication) formatted with <code>%.&lt;p&gt;f</code>, then
+   <code>%</code>. So <code>.1%</code> gives <code>87.6%</code> for <code>0.8765</code>.</li>
+<li>The format ends with <code>f</code>: drop the <code>f</code>, drop one leading <code>.</code>, read the rest
+   as a precision (2 if it is not an integer), and format with <code>%.&lt;p&gt;f</code>.</li>
+<li>Otherwise the format is a Java format string. <code>0.00</code> has no conversion, so
+   it is literal text and the value is <code>0.00</code>.</li>
+</ol>
+<p>Wherever Java's <code>String.format</code> throws, the extracted text is the value
+(<code>%d</code> and <code>%x</code> on a double, an unknown conversion, a lone <code>%</code>, <code>%-f</code> with no
+width, <code>%.f</code>, a second conversion with one argument). Formatting is done
+under <code>Locale.ROOT</code> (a <code>.</code> decimal separator, <code>,</code> grouping).</p>
+<p>The set this specification fixes is: literal text, <code>%%</code>, and
+<code>%[flags][width][.precision]f</code> with the flags <code>-</code>, <code>+</code>, space, <code>0</code>, <code>,</code>, <code>(</code>,
+under Java's rules. In particular <strong>Java rounds half up on the shortest
+decimal digits of the double</strong>, not on its exact binary value: <code>1.005</code> with
+<code>.2f</code> gives <code>1.01</code>, <code>0.125</code> gives <code>0.13</code>, <code>2.5</code> with <code>.0f</code> gives <code>3</code>, and
+<code>-0.001</code> gives <code>-0.00</code>.</p>
+<p>Outside the set, and refused by the reference with an error as soon as a number
+is formatted (text that is not a number never reaches the format): the
+conversions <code>%e</code>, <code>%E</code>, <code>%g</code>, <code>%G</code>, <code>%s</code>, <code>%S</code>, <code>%b</code>, <code>%B</code>, <code>%a</code>, <code>%A</code>, <code>%h</code>,
+<code>%H</code>, <code>%n</code>, the date and time conversions (<code>%t</code>, <code>%T</code>), the <code>#</code> flag in any
+conversion, the <code>&lt;</code> flag, and argument indexes (<code>%1$f</code>). An implementation must
+not format them even though Java does. Where Java throws within the set's syntax
+(<code>%d</code>, <code>%x</code>, <code>%o</code>, <code>%c</code> on a double, unknown letters), the raw text stays, as
+above.</p>
+<p>The plugin's current
+<code>String.format</code> call uses the default locale, which differs from <code>Locale.ROOT</code>
+on a machine set to a locale that writes <code>,</code> as the decimal separator; the plugin
+must pass <code>Locale.ROOT</code>.</p>
+<h3 id="logs">Logs<a class="anchor" href="#logs" title="Permanent link">#</a></h3>
+<p><code>stdout_hash</code> and <code>stderr_hash</code> are the hashes of the exact bytes the command
+wrote to each stream, with no re-encoding and no line-ending change. An empty
+stream has the hash of the empty byte string, and its <code>stdout_file</code> or
+<code>stderr_file</code> is absent. The streams are separate; their interleaving is not
+recorded.</p>
+<h3 id="the-dirty-flag-and-the-patch-hash">The dirty flag and the patch hash<a class="anchor" href="#the-dirty-flag-and-the-patch-hash" title="Permanent link">#</a></h3>
+<p><code>in_git</code>, <code>produced_at_commit</code>, and <code>produced_dirty</code> come from the repository
+that holds the producer's script (<code>repo_root</code> names it when it is not the
+project's own), by version 1's rule:</p>
+<ul>
+<li><code>in_git</code> is false when <code>git rev-parse --show-toplevel</code> finds no work tree
+  from the script's folder.</li>
+<li>The commit is <code>git rev-parse HEAD</code>, lower-cased, kept only when it is 40 or
+  64 hex digits; absent before the first commit.</li>
+<li>The tree is dirty when <code>git status --porcelain=v1 --untracked-files=no</code> shows
+  any line, or when one of the producer's own files is untracked, ignored, or
+  changed: <code>git status --porcelain=v1 --untracked-files=all --ignored -- &lt;own
+  files&gt;</code> shows a line. The own files are the script, the inputs (globs as
+  <code>:(glob)</code> pathspecs), and the arguments that name existing files, each as a
+  <code>:(literal)</code> pathspec relative to the repository root, left out when outside
+  it. Every git call uses <code>--no-optional-locks</code>.</li>
+</ul>
+<p><code>patch_hash</code> is new. When the tree is dirty it is the SHA-256 over these bytes,
+in order:</p>
+<ol>
+<li>The standard output of
+   <code>git -c core.quotepath=false -c diff.noprefix=false -c diff.mnemonicPrefix=false -c diff.renames=false diff --binary --full-index --no-ext-diff --no-textconv --no-color --no-renames HEAD --</code>
+   run in the repository root. This is the staged and unstaged changes of
+   tracked files. Before the first commit this section is empty.</li>
+<li>For each untracked or ignored own file, in sorted order of its path
+   relative to the repository root (a folder reported by git is expanded to its
+   files): <code>NUL "untracked:"</code>, the path in UTF-8, <code>NUL</code>, and the file's hash.</li>
+</ol>
+<p>A clean run has no <code>patch_hash</code>. When <code>git diff</code> fails (a nonzero exit, or git cannot run) the patch could not be computed and <code>patch_hash</code> is omitted even though the tree is dirty; empty output is a valid empty diff and is hashed. The diff covers staged and unstaged changes alike, so a change gives the same patch hash whether or not it is staged; a new file that is staged is tracked and appears in the diff, not in the untracked section. Binary diffs depend on git's zlib output, so a
+patch hash that includes a binary change may differ between git builds.</p>
+<h3 id="differences-from-version-1">Differences from version 1<a class="anchor" href="#differences-from-version-1" title="Permanent link">#</a></h3>
+<table>
+<thead>
+<tr>
+<th>Part</th>
+<th>Version 1</th>
+<th>Version 2</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Interpreter in the inputs hash</td>
+<td><code>interpreter:&lt;path&gt;;version:&lt;text&gt;</code>, a machine path</td>
+<td><code>NUL "environment:" kind ";" identity</code>, no paths</td>
+</tr>
+<tr>
+<td>Params, seed</td>
+<td>not part of a run</td>
+<td>after the environment section, in canonical JSON and decimal</td>
+</tr>
+<tr>
+<td>Input files, args, env</td>
+<td>as above</td>
+<td>unchanged</td>
+</tr>
+<tr>
+<td>Glob walk</td>
+<td>the IDE's virtual file system, with the IDE's ignore setting</td>
+<td>fixed ignore list, no symbolic-link folders, <code>/</code> separators</td>
+</tr>
+<tr>
+<td>Outputs hash</td>
+<td>as above</td>
+<td>unchanged</td>
+</tr>
+<tr>
+<td>Value formatting</td>
+<td><code>String.format</code> under the default locale</td>
+<td>unchanged except <code>Locale.ROOT</code></td>
+</tr>
+<tr>
+<td>stdout and stderr</td>
+<td>files only</td>
+<td>files and hashes</td>
+</tr>
+<tr>
+<td>Dirty flag</td>
+<td>as above</td>
+<td>unchanged, plus <code>patch_hash</code></td>
+</tr>
+<tr>
+<td>Record</td>
+<td>the fields above</td>
+<td>adds the version 2 fields; <code>fingerprint_version</code> tells the rules apart</td>
+</tr>
+<tr>
+<td>Lifecycle</td>
+<td><code>exit_code</code>, <code>timed_out</code>, <code>cancelled</code></td>
+<td>six states and a history, with the three v1 fields kept</td>
+</tr>
+<tr>
+<td>Export</td>
+<td><code>acadus-run/1</code></td>
+<td><code>acadus-run/2</code>, a superset</td>
+</tr>
+</tbody>
+</table>
+<p>A version 2 reader must not recompute a record's <code>inputs_hash</code> with the version
+2 rules when <code>fingerprint_version</code> is 1.</p>
+<h2 id="reading-a-version-1-record">Reading a version 1 record<a class="anchor" href="#reading-a-version-1-record" title="Permanent link">#</a></h2>
+<p>A record without <code>schema_version</code> loads into the version 2 model with these
+values, and a reader that rewrites it writes version 2 with them:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>schema_version</code></td>
+<td>2 in the model (the file said 1)</td>
+</tr>
+<tr>
+<td><code>run_id</code></td>
+<td><code>run_id</code>, else the file name without <code>.json</code></td>
+</tr>
+<tr>
+<td><code>runner</code></td>
+<td><code>built-in</code></td>
+</tr>
+<tr>
+<td><code>exit_code</code></td>
+<td>the record's, else 0</td>
+</tr>
+<tr>
+<td><code>state</code></td>
+<td><code>cancelled</code> if <code>cancelled</code>; else <code>failed</code> if <code>timed_out</code> or <code>exit_code</code> is not 0; else <code>finished</code></td>
+</tr>
+<tr>
+<td><code>timestamp</code>, <code>started_at</code></td>
+<td><code>timestamp</code>, else the UTC time inside the run id (with or without milliseconds), else none</td>
+</tr>
+<tr>
+<td><code>ended_at</code></td>
+<td><code>timestamp</code> plus <code>duration_ms</code> when both exist</td>
+</tr>
+<tr>
+<td><code>state_history</code></td>
+<td>one entry, the derived state at <code>ended_at</code> (else <code>timestamp</code>)</td>
+</tr>
+<tr>
+<td><code>fingerprint_version</code></td>
+<td>1</td>
+</tr>
+<tr>
+<td><code>environment_identity</code></td>
+<td><code>{kind: bare, identity: "lock=&lt;deps_hash&gt;;python=&lt;python_version&gt;"}</code> from <code>env_signature</code> (<code>deps_hash</code> is a hash of the installed packages, which is what <code>lock=</code> names for a bare environment), leaving out missing parts; none when there is no signature</td>
+</tr>
+<tr>
+<td><code>in_git</code>, <code>produced_dirty</code>, <code>timed_out</code>, <code>cancelled</code></td>
+<td>the record's, else <code>true</code>, <code>false</code>, <code>false</code>, <code>false</code></td>
+</tr>
+<tr>
+<td>every other new field</td>
+<td>absent</td>
+</tr>
+</tbody>
+</table>
+<p>A record with an unsupported <code>schema_version</code>, no <code>producer_id</code>, or no run id
+(no <code>run_id</code> and no file name) is unreadable and is skipped with a message.</p>
+<h2 id="the-host-helper">The host helper<a class="anchor" href="#the-host-helper" title="Permanent link">#</a></h2>
+<p><code>acadus_exp/helper/acadus_helper.py</code> is one file that uses only the Python
+standard library and runs on Python 3.8 or later. acadus-exp copies it to a
+remote host (or into a container) and runs it there; acadus-exp itself is never
+installed on a host.</p>
+<pre><code class="language-sh">python3 acadus_helper.py --run-dir RUN_DIR [--cwd DIR] [--root DIR] \
+    [--env K=V ...] [--artifact ID=PATH ...] [--timeout SECONDS] [--grace SECONDS] \
+    [--detach] -- ARGV...
+python3 acadus_helper.py --hash-files [--root DIR] [--since-ms N] PATH...
+</code></pre>
+<p>A run starts <code>ARGV</code> in its own process group with the given working directory
+and the environment plus the <code>--env</code> additions. It writes <code>RUN_DIR/status.json</code>
+atomically (temporary file in the same folder, <code>fsync</code>, rename) at every state
+change, and captures the streams into <code>RUN_DIR/stdout.log</code> and
+<code>RUN_DIR/stderr.log</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Key of <code>status.json</code></th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>helper</code></td>
+<td><code>acadus-helper/1</code></td>
+</tr>
+<tr>
+<td><code>state</code>, <code>state_history</code></td>
+<td><code>running</code>, then <code>finished</code>, <code>failed</code>, or <code>cancelled</code>, each with an instant. A command that cannot start gives <code>failed</code> with exit code 127 and an <code>error</code></td>
+</tr>
+<tr>
+<td><code>command</code>, <code>cwd</code></td>
+<td>what was run</td>
+</tr>
+<tr>
+<td><code>pid</code>, <code>helper_pid</code>, <code>started_at</code>, <code>started_at_ms</code></td>
+<td>set with <code>running</code></td>
+</tr>
+<tr>
+<td><code>exit_code</code></td>
+<td>the command's; 128 plus N when killed by signal N (<code>signal</code> holds N)</td>
+</tr>
+<tr>
+<td><code>ended_at</code>, <code>duration_ms</code></td>
+<td>set on the final state</td>
+</tr>
+<tr>
+<td><code>timed_out</code>, <code>cancelled</code></td>
+<td>as in the record</td>
+</tr>
+<tr>
+<td><code>stdout_file</code>, <code>stderr_file</code>, <code>stdout_hash</code>, <code>stderr_hash</code>, <code>stdout_bytes</code>, <code>stderr_bytes</code></td>
+<td>the logs and their hashes</td>
+</tr>
+<tr>
+<td><code>file_hashes</code></td>
+<td>artifact id to the hash of the file's bytes, for each <code>--artifact</code> file modified at or after <code>started_at_ms</code></td>
+</tr>
+<tr>
+<td><code>not_written</code></td>
+<td>artifact ids with no file or an older file</td>
+</tr>
+</tbody>
+</table>
+<p>SIGTERM and SIGINT send SIGTERM to the command's process group, wait <code>--grace</code>
+seconds (default 10), send SIGKILL, and record <code>cancelled</code>. <code>--timeout</code> does the
+same and records <code>failed</code> with <code>timed_out</code>. After the command ends the helper
+sends SIGKILL to what is left of a cancelled group. <code>--detach</code> moves the helper into a new
+session (double fork, standard streams on <code>/dev/null</code>) and prints <code>{"helper_pid": N}</code> before the
+starting process exits, so the run survives it (not available on Windows). The pid is printed once <code>status.json</code> records <code>running</code> and the signal handlers are in place. <code>--hash-files</code> prints a JSON
+object from each path to its hash, or null for a path that is not a regular
+file (or, with <code>--since-ms</code>, was modified earlier). The hashes equal
+<code>acadus_exp.fingerprint.hash_file</code>.</p>
+<h2 id="the-acadus-run2-export">The acadus-run/2 export<a class="anchor" href="#the-acadus-run2-export" title="Permanent link">#</a></h2>
+<p>An export is one JSON file for one finished run, read by <code>acadus-kb ideation
+result add</code>. It has every key of <code>acadus-run/1</code> under the same names, so
+acadus-kb's mapping keeps working, and adds the keys in bold below. Readers
+ignore keys they do not know. A file is at most 1,000,000 bytes (not 2^20).</p>
+<pre><code class="language-json">{
+  &quot;format&quot;: &quot;acadus-run/2&quot;,
+  &quot;project&quot;: &quot;my-paper&quot;,
+  &quot;producer&quot;: {&quot;id&quot;: &quot;train&quot;, &quot;script&quot;: &quot;scripts/train.py&quot;, &quot;inputs&quot;: [&quot;data/raw.csv&quot;],
+               &quot;artifacts&quot;: [{&quot;id&quot;: &quot;acc&quot;, &quot;kind&quot;: &quot;value&quot;, &quot;path&quot;: &quot;res/m.json&quot;, &quot;selector&quot;: &quot;$.acc&quot;, &quot;format&quot;: &quot;.1%&quot;}]},
+  &quot;run&quot;: {&quot;run_id&quot;: &quot;train-2026-10-31T10-00-00-001&quot;, &quot;exit_code&quot;: 0, &quot;timestamp&quot;: &quot;...&quot;, &quot;duration_ms&quot;: 8500,
+          &quot;timed_out&quot;: false, &quot;cancelled&quot;: false, &quot;in_git&quot;: true,
+          &quot;runner&quot;: &quot;acadus-exp&quot;, &quot;state&quot;: &quot;finished&quot;, &quot;experiment_id&quot;: &quot;exp-lr-sweep&quot;,
+          &quot;environment_identity&quot;: {&quot;kind&quot;: &quot;apptainer&quot;, &quot;identity&quot;: &quot;image=sha256:...&quot;},
+          &quot;target&quot;: {&quot;name&quot;: &quot;cluster&quot;, &quot;host&quot;: {&quot;kind&quot;: &quot;ssh&quot;}, &quot;scheduler&quot;: {&quot;kind&quot;: &quot;slurm&quot;}, &quot;environment&quot;: {&quot;kind&quot;: &quot;apptainer&quot;}},
+          &quot;params&quot;: {&quot;lr&quot;: 0.1}, &quot;seed&quot;: 7,
+          &quot;implementation&quot;: {&quot;id&quot;: &quot;impl-probe-k3x9q2&quot;, &quot;plan&quot;: &quot;plan-probe-m4n8r1&quot;, &quot;idea&quot;: &quot;idea-...-k3x5q2@2&quot;,
+                             &quot;base_commit&quot;: &quot;0123...&quot;, &quot;head_commit&quot;: &quot;89ab...&quot;}},
+  &quot;fingerprint&quot;: {&quot;producerId&quot;: &quot;train&quot;, &quot;inputsHash&quot;: &quot;sha256:...&quot;, &quot;outputsHash&quot;: {&quot;acc&quot;: &quot;sha256:...&quot;},
+                  &quot;producedAtCommit&quot;: &quot;0123...&quot;, &quot;producedAtIso&quot;: &quot;...&quot;, &quot;producedDirty&quot;: false,
+                  &quot;fingerprintVersion&quot;: 2},
+  &quot;tests&quot;: [{&quot;idea&quot;: &quot;idea-...-k3x5q2&quot;, &quot;version&quot;: 2}]
+}
+</code></pre>
+<h3 id="mapping-from-the-record">Mapping from the record<a class="anchor" href="#mapping-from-the-record" title="Permanent link">#</a></h3>
+<table>
+<thead>
+<tr>
+<th>Export key</th>
+<th>From</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>format</code></td>
+<td><code>acadus-run/2</code></td>
+</tr>
+<tr>
+<td><code>project</code></td>
+<td>the manifest's <code>project:</code>, else the project folder's name, cleaned: characters outside <code>A-Za-z0-9._:+-</code> become <code>-</code>, leading characters other than letters and digits are dropped, at most 128 characters, <code>project</code> if nothing is left</td>
+</tr>
+<tr>
+<td><code>producer.id</code>, <code>script</code>, <code>inputs</code>, <code>artifacts</code></td>
+<td><code>producer_id</code>, <code>script</code>, <code>inputs</code>, <code>artifacts</code> (paths with <code>\</code> turned into <code>/</code>)</td>
+</tr>
+<tr>
+<td><code>run.run_id</code>, <code>timestamp</code>, <code>duration_ms</code>, <code>timed_out</code>, <code>cancelled</code>, <code>in_git</code></td>
+<td>the same fields (<code>run_id</code> falls back to the file name; <code>exit_code</code> to 0)</td>
+</tr>
+<tr>
+<td><code>run.exit_code</code></td>
+<td><code>exit_code</code>, else 0</td>
+</tr>
+<tr>
+<td><code>run.env_signature</code></td>
+<td><code>env_signature</code> with only <code>python_version</code> and <code>deps_hash</code>, left out when both are missing</td>
+</tr>
+<tr>
+<td><code>run.repo</code></td>
+<td><code>repo_root</code> with <code>\</code> turned into <code>/</code>; left out when empty, absolute, on a drive, longer than 500 characters, or holding <code>..</code></td>
+</tr>
+<tr>
+<td><strong><code>run.runner</code></strong>, <strong><code>run.state</code></strong></td>
+<td><code>runner</code>, <code>state</code></td>
+</tr>
+<tr>
+<td><strong><code>run.experiment_id</code></strong>, <strong><code>run.seed</code></strong>, <strong><code>run.params</code></strong></td>
+<td>the same fields, when present (<code>params</code> also when not empty)</td>
+</tr>
+<tr>
+<td><strong><code>run.implementation</code></strong></td>
+<td><code>{id, plan, idea, base_commit, head_commit}</code> of the newest <code>done</code> <a href="implementations.html">implementation record</a> whose <code>producers</code> include the producer and whose <code>head_commit</code> is the run's commit or an ancestor of it. Left out when none matches, when the run is not in git, or when it has no commit. <code>idea</code> is <code>idea@version</code>, with <code>acadus-kb:&lt;kb id&gt;/</code> in front when the record names the knowledge base</td>
+</tr>
+<tr>
+<td><strong><code>run.environment_identity</code></strong></td>
+<td><code>{kind, identity}</code> only, never <code>details</code></td>
+</tr>
+<tr>
+<td><strong><code>run.target</code></strong></td>
+<td><code>{name, host: {kind}, scheduler: {kind}, environment: {kind}}</code>, with no alias, host name, path, partition, image, or other setting</td>
+</tr>
+<tr>
+<td><code>fingerprint.producerId</code>, <code>inputsHash</code>, <code>producedAtIso</code>, <code>producedDirty</code></td>
+<td><code>producer_id</code>, <code>inputs_hash</code>, <code>produced_at</code>, <code>produced_dirty</code></td>
+</tr>
+<tr>
+<td><code>fingerprint.outputsHash</code></td>
+<td><code>outputs_hash</code>, keeping only declared artifact ids</td>
+</tr>
+<tr>
+<td><code>fingerprint.producedAtCommit</code></td>
+<td>the normalised commit; <code>null</code> outside git or when dirty with no commit</td>
+</tr>
+<tr>
+<td><strong><code>fingerprint.fingerprintVersion</code></strong>, <strong><code>fingerprint.patchHash</code></strong></td>
+<td><code>fingerprint_version</code>, <code>patch_hash</code> (left out when absent)</td>
+</tr>
+<tr>
+<td><code>tests</code></td>
+<td><code>tests</code></td>
+</tr>
+</tbody>
+</table>
+<p><code>cwd</code>, <code>command</code>, <code>host_name</code>, <code>job_id</code>, <code>state_history</code>, <code>started_at</code>,
+<code>ended_at</code>, <code>stdout_hash</code>, <code>stderr_hash</code>, and <code>target</code>'s settings stay in the
+record. The export holds no host path and no host name.</p>
+<h3 id="refusals">Refusals<a class="anchor" href="#refusals" title="Permanent link">#</a></h3>
+<p><code>build_export</code> raises <code>ExportRefused</code> with a stable <code>code</code> at the first of these
+checks that fails, in this order (the checks that apply to a list run per
+item):</p>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>When</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>invalid-name</code></td>
+<td>The project name (after cleaning), the run id, the producer id, or an artifact id is not 1 to 128 characters of <code>A-Za-z0-9._:+-</code> starting with a letter or digit</td>
+</tr>
+<tr>
+<td><code>not-finished</code></td>
+<td>The state is <code>queued</code>, <code>running</code>, or <code>lost</code> (new in version 2)</td>
+</tr>
+<tr>
+<td><code>no-fingerprint</code></td>
+<td><code>inputs_hash</code> is absent or blank</td>
+</tr>
+<tr>
+<td><code>inputs-hash-too-long</code></td>
+<td><code>inputs_hash</code> is over 256 characters</td>
+</tr>
+<tr>
+<td><code>path-invalid</code></td>
+<td>An artifact path, input, or the script is blank or over 500 characters</td>
+</tr>
+<tr>
+<td><code>path-absolute</code></td>
+<td>A path starts with <code>/</code> or a drive letter (a script or output outside the project is stored this way)</td>
+</tr>
+<tr>
+<td><code>path-escapes</code></td>
+<td>A path has a <code>..</code> segment</td>
+</tr>
+<tr>
+<td><code>too-many-artifacts</code></td>
+<td>More than 200 artifacts</td>
+</tr>
+<tr>
+<td><code>too-many-inputs</code></td>
+<td>More than 1000 inputs</td>
+</tr>
+<tr>
+<td><code>no-script</code></td>
+<td>No script is recorded</td>
+</tr>
+<tr>
+<td><code>no-commit-clean-tree</code></td>
+<td><code>in_git</code> is true, there is no commit, and the tree is clean</td>
+</tr>
+<tr>
+<td><code>bad-commit</code></td>
+<td><code>produced_at_commit</code> is not a full object id</td>
+</tr>
+<tr>
+<td><code>too-many-tests</code></td>
+<td>More than 100 <code>tests</code> entries</td>
+</tr>
+<tr>
+<td><code>too-large</code></td>
+<td>The encoded export is over 1,000,000 bytes</td>
+</tr>
+</tbody>
+</table>
+<p>Paths in the export are relative, use <code>/</code>, and have no <code>..</code> segment. The export
+is UTF-8 JSON with a four-space indent and a trailing newline, and is written
+atomically. Failed and cancelled runs are exportable: acadus-kb refuses to
+record a failed run as a result unless told to.</p>
+<h2 id="conformance">Conformance<a class="anchor" href="#conformance" title="Permanent link">#</a></h2>
+<p><code>fixtures/run-format/</code> holds the cases both repositories run. Its <code>README.md</code>
+describes the case formats. <code>acadus-exp</code>'s tests run every case against the
+reference implementation and the host helper, and the plugin's tests run the
+same files against its Kotlin code. For the rules that stayed from version 1,
+<code>fixtures/run-format/kotlin-check/</code> compiles the plugin's own <code>JsonSelector</code> and
+<code>CsvSelector</code> and the hashing logic of <code>FingerprintService</code> and compares them
+with the fixtures' expected values.</p>
+  </article>
+  <nav class="pager"><a href="mcp.html"><span>previous</span>MCP server</a><a href="implementations.html" style="text-align:right"><span>next</span>Implementation records</a></nav>
+</main>
+</div>
+</body>
+</html>

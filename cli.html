@@ -1,0 +1,454 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Commands#: acadus-exp</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="site.css">
+</head>
+<body class="">
+<div class="page">
+<nav class="rail" aria-label="Documentation">
+  <a class="brand" href="index.html"><span class="word">Acadus<span>.</span></span><span class="sub">acadus-exp 0.2.0 docs</span></a>
+  <a class="nav" href="index.html"><span class="n">01</span><span class="w">Overview</span></a>
+  <a class="nav" href="getting-started.html"><span class="n">02</span><span class="w">Getting started</span></a>
+  <a class="nav" href="artifacts.html"><span class="n">03</span><span class="w">Artifacts</span></a>
+  <a class="nav" href="manifest.html"><span class="n">04</span><span class="w">Manifest</span></a>
+  <a class="nav" href="configuration.html"><span class="n">05</span><span class="w">Compute configuration</span></a>
+  <a class="nav" href="running.html"><span class="n">06</span><span class="w">Running a producer</span></a>
+  <a class="nav" href="remote.html"><span class="n">07</span><span class="w">Remote hosts</span></a>
+  <a class="nav" href="support.html"><span class="n">08</span><span class="w">Support matrix</span></a>
+  <a class="nav" href="experiments.html"><span class="n">09</span><span class="w">Experiments</span></a>
+  <a class="nav" href="trackers.html"><span class="n">10</span><span class="w">Trackers</span></a>
+  <a class="nav" href="cli.html" aria-current="page"><span class="n">11</span><span class="w">Commands</span></a>
+  <a class="nav" href="mcp.html"><span class="n">12</span><span class="w">MCP server</span></a>
+  <a class="nav" href="run-format.html"><span class="n">13</span><span class="w">Run format</span></a>
+  <a class="nav" href="implementations.html"><span class="n">14</span><span class="w">Implementation records</span></a>
+  <a class="nav" href="architecture.html"><span class="n">15</span><span class="w">Architecture</span></a>
+  <div class="rail-foot"><a href="https://crispy-umbrella-o85wk21.pages.github.io/">Acadus plugin docs</a><br><a href="https://github.com/JetBrains-Research/acadus-exp">source on GitHub</a><br>MIT licensed</div>
+</nav>
+<main>
+  <article class="doc">
+    <div class="eyebrow"><b>Commands</b><span>docs/cli.md</span></div>
+    <h1 id="commands">Commands<a class="anchor" href="#commands" title="Permanent link">#</a></h1>
+<p>Every command finds its project by walking up from the current directory to
+the nearest folder with an <code>.acadus/</code> folder. <code>--project PATH</code> or the
+<code>ACADUS_PROJECT_ROOT</code> environment variable overrides that, and the flag wins.
+Every command prints one machine-readable JSON line as the last line of its
+output, so scripts and agents can drive it; <code>-q</code> (<code>--quiet</code>) prints only that line.
+<code>--project</code> and <code>-q</code> work before or after the command name. <code>--version</code> prints
+the installed version. The exit code is 0 when the status is <code>success</code>, <code>ok</code>, <code>no-op</code>, or <code>nothing-to-do</code>, and 1 otherwise.</p>
+<p>A failure prints <code>{"status": "failure", "reason": "..."}</code> and, for the mistakes a person can fix, a stable <code>code</code>.
+The reason says what is wrong and what to do about it. A command run outside a project, or with a <code>--project</code>
+that is not a folder, fails with <code>code: no-project</code>; the reason says where it looked. An argument that argparse
+rejects (an unknown command, a flag that wants a number) prints argparse's usage message and exits 2, with no JSON line.</p>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>doctor</code></td>
+<td>Reports the Python and package versions, the project, and the tools on <code>PATH</code></td>
+</tr>
+<tr>
+<td><code>emit-manifest [PROJECT_ROOT]</code></td>
+<td>Merges the run records in <code>.acadus/runs/</code> into <code>.acadus/manifest.yaml</code></td>
+</tr>
+<tr>
+<td><code>export RUN</code></td>
+<td>Writes the <code>acadus-run/2</code> export of a finished run into <code>.acadus/exports/</code></td>
+</tr>
+<tr>
+<td><code>manifest check</code></td>
+<td>Prints the manifest's problems as JSON</td>
+</tr>
+<tr>
+<td><code>manifest migrate [--dry-run]</code></td>
+<td>Rewrites a version 1 manifest as version 2</td>
+</tr>
+<tr>
+<td><code>targets list</code></td>
+<td>Lists the merged targets with the layer of each key and their problems</td>
+</tr>
+<tr>
+<td><code>targets show [NAME]</code></td>
+<td>Prints one resolved target</td>
+</tr>
+<tr>
+<td><code>targets check [NAME]</code></td>
+<td>Checks a target against this machine</td>
+</tr>
+<tr>
+<td><code>run PRODUCER</code></td>
+<td>Runs a producer on a target and records the run</td>
+</tr>
+<tr>
+<td><code>status [RUN]</code></td>
+<td>The state of a run, or of every run in progress</td>
+</tr>
+<tr>
+<td><code>logs RUN</code></td>
+<td>Prints a run's stdout or stderr</td>
+</tr>
+<tr>
+<td><code>cancel RUN</code></td>
+<td>Stops a run in progress</td>
+</tr>
+<tr>
+<td><code>runs</code></td>
+<td>Lists the run records</td>
+</tr>
+<tr>
+<td><code>experiment run|status|cancel|list|compare|aggregate|export</code></td>
+<td>Runs and reads an experiment, a sweep of one producer over parameters and seeds (<a href="experiments.html">Experiments</a>)</td>
+</tr>
+<tr>
+<td><code>track push|status|import</code></td>
+<td>Mirrors runs to an experiment tracker and lists a tracker's runs (<a href="trackers.html">Trackers</a>)</td>
+</tr>
+<tr>
+<td><code>serve mcp</code></td>
+<td>Serves the run commands to an MCP client over stdio (<a href="mcp.html">MCP server</a>)</td>
+</tr>
+<tr>
+<td><code>agent install|uninstall claude|codex</code></td>
+<td>Registers or removes the MCP server in Claude Code or Codex</td>
+</tr>
+</tbody>
+</table>
+<p>The run commands are described in <a href="running.html">Running a producer</a>. More commands arrive with the pieces in <a href="architecture.html">Architecture</a>.</p>
+<h2 id="doctor">doctor<a class="anchor" href="#doctor" title="Permanent link">#</a></h2>
+<pre><code class="language-sh">acadus-exp doctor
+</code></pre>
+<p>Prints one line each for the Python version and interpreter, the acadus-exp
+version, the project, and each of <code>ssh</code>, <code>rsync</code>, <code>git</code>, <code>docker</code>, <code>podman</code>,
+<code>apptainer</code>, and <code>sbatch</code>, with its path or <code>missing</code>. A missing tool and a
+missing project do not fail the command.</p>
+<p>The JSON line:</p>
+<pre><code class="language-json">{&quot;status&quot;: &quot;success&quot;, &quot;python&quot;: &quot;3.12.8&quot;, &quot;interpreter&quot;: &quot;/usr/bin/python3&quot;,
+ &quot;acadus_exp&quot;: &quot;0.1.0&quot;, &quot;project&quot;: &quot;/home/me/my-project&quot;,
+ &quot;tools&quot;: {&quot;ssh&quot;: {&quot;found&quot;: true, &quot;path&quot;: &quot;/usr/bin/ssh&quot;},
+           &quot;sbatch&quot;: {&quot;found&quot;: false, &quot;path&quot;: null}}}
+</code></pre>
+<p><code>project</code> is null when no <code>.acadus/</code> folder is found. <code>tools</code> has one entry for
+each tool named above.</p>
+<p>The line also holds <code>registry</code> (each built-in and third-party runner, host,
+scheduler, environment, and tracker with its <code>status</code>: <code>ok</code>, <code>incompatible</code>,
+<code>broken</code>, or <code>shadowed</code>, and the reason), <code>api_version</code>, <code>manifest</code> (path, version, and
+producer count), <code>config</code> (the three layers and whether each exists), and <code>problems</code>
+with the counts <code>errors</code> and <code>warnings</code>. A broken plugin, a manifest problem, or a
+configuration problem is listed there and does not fail the command.</p>
+<h2 id="emit-manifest">emit-manifest<a class="anchor" href="#emit-manifest" title="Permanent link">#</a></h2>
+<pre><code class="language-sh">acadus-exp emit-manifest [PROJECT_ROOT]
+</code></pre>
+<p>For each producer, takes the latest run record in <code>.acadus/runs/</code> (by file
+name) with <code>exit_code</code> 0 and merges it into <code>.acadus/manifest.yaml</code>:</p>
+<ul>
+<li>A producer that is not in the manifest is added with its <code>script</code>, <code>inputs</code>,
+  and <code>artifacts</code>, and with <code>tests</code> if the record has them.</li>
+<li>A producer that is in the manifest has its <code>script</code>, <code>inputs</code>, and
+  <code>artifacts</code> replaced and keeps everything else (interpreter, args, env, cwd,
+  tests).</li>
+<li>Failed runs, records that are not valid JSON objects, and records without a
+  <code>producer_id</code> are skipped.</li>
+</ul>
+<p>The manifest is created, with <code>version: 1</code>, if it does not exist. <code>PROJECT_ROOT</code>
+defaults to <code>--project</code>, then the nearest project, then the working directory.</p>
+<p>The JSON line has <code>manifest</code> (the path written), <code>producers</code> (their count),
+<code>added</code>, and <code>updated</code> (producer ids). The command fails, and leaves the
+manifest as it was, when the manifest is not valid YAML, is not a mapping, or
+lists a producer without an <code>id</code>.</p>
+<h2 id="export">export<a class="anchor" href="#export" title="Permanent link">#</a></h2>
+<pre><code class="language-sh">acadus-exp export RUN
+</code></pre>
+<p><code>RUN</code> is a run id: the name of a record's <code>.json</code> file in <code>.acadus/runs/</code>, or
+its <code>run_id</code>. Version 1 and version 2 records both export. The command writes
+<code>.acadus/exports/&lt;run id&gt;.json</code> in the <code>acadus-run/2</code> format
+(<a href="run-format.html">Run format</a>) and prints
+<code>{"status": "success", "export": PATH, "run_id": ..., "format": "acadus-run/2"}</code>.
+The project name is the manifest's <code>project:</code>, else the project folder's name.</p>
+<p>A run that cannot be exported is a failure with the reason and a stable <code>code</code>,
+for example <code>{"status": "failure", "reason": "...", "code": "path-absolute"}</code>.
+The codes are in the <a href="run-format.html#refusals">Run format</a> page, plus
+<code>run-not-found</code> and <code>invalid-name</code> for the argument.</p>
+<h2 id="manifest-check">manifest check<a class="anchor" href="#manifest-check" title="Permanent link">#</a></h2>
+<pre><code class="language-sh">acadus-exp manifest check
+</code></pre>
+<p>Reads <code>.acadus/manifest.yaml</code> (versions 1 and 2) and prints its problems. Each problem has
+<code>severity</code>, <code>message</code>, <code>source</code>, and, where they apply, <code>scope</code> (the producer id) and <code>field</code>.
+The JSON line has <code>manifest</code>, <code>version</code>, <code>producers</code> (the ids that loaded), <code>problems</code>,
+<code>errors</code>, and <code>warnings</code>. The status is <code>failure</code>, and the exit code 1, when there is an
+error; warnings alone give <code>success</code>. See <a href="manifest.html">The manifest</a>.</p>
+<h2 id="manifest-migrate">manifest migrate<a class="anchor" href="#manifest-migrate" title="Permanent link">#</a></h2>
+<pre><code class="language-sh">acadus-exp manifest migrate [--dry-run]
+</code></pre>
+<p>Changes <code>version: 1</code> to <code>version: 2</code> and leaves the rest of the file as it was. <code>--dry-run</code>
+prints the diff in the JSON line (<code>diff</code>, <code>would_change</code>) and writes nothing. A manifest that
+is already version 2 gives <code>no-op</code>. The write replaces the file atomically. The plugin does not
+read version 2 yet.</p>
+<h2 id="targets-list">targets list<a class="anchor" href="#targets-list" title="Permanent link">#</a></h2>
+<pre><code class="language-sh">acadus-exp targets list
+</code></pre>
+<p>Merges the three layers and prints, for each target: <code>name</code>, <code>valid</code>, <code>default</code>, <code>summary</code>
+(host, scheduler, and environment kinds), <code>layers</code> (the layer that set each key, for
+example <code>{"scheduler.partition": "local"}</code>), and <code>problems</code>. The line also has <code>default</code>,
+the three <code>layers</code> with their paths and whether they exist, <code>problems</code> that belong to no
+target, and the counts <code>errors</code> and <code>warnings</code>. It works outside a project, with the user
+layer only.</p>
+<p>The list ends with the implicit target <code>local</code> (host <code>local</code>, scheduler <code>direct</code>, environment
+<code>bare</code>), marked <code>"implicit": true</code>, unless the configuration defines a target named <code>local</code>,
+which replaces it. <code>show</code>, <code>check</code>, and <code>run --target</code> accept the name <code>local</code> with no
+configuration at all.</p>
+<h2 id="targets-show">targets show<a class="anchor" href="#targets-show" title="Permanent link">#</a></h2>
+<pre><code class="language-sh">acadus-exp targets show [NAME]
+</code></pre>
+<p>Prints the resolved target (<code>target</code>), the layer of each key (<code>layers</code>), and its warnings
+(<code>problems</code>). Without <code>NAME</code> it uses <code>default</code>, and with no targets configured, the implicit
+<code>local</code>. An unknown name gives <code>failure</code> with <code>code</code> <code>unknown-target</code> and the names that exist.
+An invalid target gives <code>failure</code> with its problems. The resolved target holds the names of <code>env_vars</code> and never their values. See
+<a href="configuration.html">Compute configuration</a>.</p>
+<h2 id="run">run<a class="anchor" href="#run" title="Permanent link">#</a></h2>
+<pre><code class="language-sh">acadus-exp run PRODUCER [--target NAME] [--param NAME=VALUE ...] [--seed N]
+               [--wait | --detach] [--timeout SECONDS] [--no-wait-lock]
+</code></pre>
+<p>Runs the producer and, by default, waits for it. <code>--param</code> is repeatable and checked against the
+producer's declared parameters. <code>--seed</code> is recorded, enters the inputs hash, and reaches the job as
+<code>ACADUS_SEED</code>. <code>--timeout</code> stops the command after that many seconds and records the run as failed.
+<code>--detach</code> returns once the job has started. See <a href="running.html">Running a producer</a> for the steps, the
+locks, and Ctrl-C.</p>
+<p>The JSON line of a run holds the fields of a run summary (below), <code>warnings</code> (a list of texts), and
+<code>detached: true</code> after <code>--detach</code>. <code>status</code> is <code>success</code> when the run is <code>finished</code>. For a <code>failed</code>,
+<code>cancelled</code>, or <code>lost</code> run it is <code>failure</code>, with a <code>reason</code>, and the exit code is 1. <code>interrupted: true</code>
+marks a run that Ctrl-C or SIGTERM cancelled.</p>
+<pre><code class="language-json">{&quot;status&quot;: &quot;success&quot;, &quot;run_id&quot;: &quot;train-2026-10-31T12-30-45-123&quot;, &quot;producer_id&quot;: &quot;train&quot;,
+ &quot;state&quot;: &quot;finished&quot;, &quot;runner&quot;: &quot;acadus-exp&quot;, &quot;record_version&quot;: 2, &quot;exit_code&quot;: 0, &quot;target&quot;: &quot;laptop&quot;,
+ &quot;job_id&quot;: &quot;48211&quot;, &quot;timestamp&quot;: &quot;2026-10-31T12:30:45.123Z&quot;, &quot;started_at&quot;: &quot;...&quot;, &quot;ended_at&quot;: &quot;...&quot;,
+ &quot;duration_ms&quot;: 8500, &quot;params&quot;: {&quot;lr&quot;: 0.01}, &quot;seed&quot;: 7, &quot;inputs_hash&quot;: &quot;sha256:...&quot;,
+ &quot;produced_at_commit&quot;: &quot;0123...&quot;, &quot;stdout_file&quot;: &quot;train-2026-10-31T12-30-45-123.out&quot;, &quot;stderr_file&quot;: &quot;train-2026-10-31T12-30-45-123.err&quot;,
+ &quot;timed_out&quot;: false, &quot;cancelled&quot;: false, &quot;outputs_hash&quot;: {&quot;acc&quot;: &quot;sha256:...&quot;},
+ &quot;produced_dirty&quot;: false, &quot;in_git&quot;: true,
+ &quot;record&quot;: &quot;/home/me/proj/.acadus/runs/train-2026-10-31T12-30-45-123.json&quot;, &quot;warnings&quot;: []}
+</code></pre>
+<p>The run summary uses the record's own field names. Fields with no value are left out (<code>exit_code</code>
+while a run is in progress, <code>stdout_file</code> or <code>stderr_file</code> for an empty stream). <code>target</code> is the target's name,
+<code>record_version</code> is 1 or 2 as the file said, and <code>record</code> is the path of the record.</p>
+<p>A failure before a run exists has no run id and a stable <code>code</code>: <code>unknown-producer</code>,
+<code>invalid-producer</code>, <code>unknown-target</code>, <code>invalid-target</code> (with <code>problems</code>), <code>invalid-params</code> (with
+<code>problems</code>), <code>invalid-timeout</code>, <code>runner-error</code>, <code>cwd-missing</code>, <code>script-missing</code>, <code>interpreter-missing</code>,
+<code>environment-error</code>, <code>not-available</code> (a scheduler or environment that is not built),
+<code>lock-held</code> (with <code>holder</code>), and <code>submit-failed</code>. An ssh target adds <code>host-unreachable</code>, <code>auth-failed</code>,
+<code>host-key</code>, <code>ssh-missing</code>, and <code>host-error</code> (a connection failure, with ssh's own message), <code>helper-python</code> (the
+host's Python is missing or older than 3.8), <code>sync-failed</code> (the code on the host differs from the local files, or a
+copy failed), <code>sync-lock-held</code> (another sync into the same work directory did not finish in 300 s), and
+<code>clone-failed</code> (<code>code: clone</code> could not clone or check out). The same connection codes can come from <code>status</code>,
+<code>logs</code>, <code>cancel</code>, and <code>runs</code> when the host cannot be reached; the run stays as it was and the command can be repeated.</p>
+<h2 id="status">status<a class="anchor" href="#status" title="Permanent link">#</a></h2>
+<pre><code class="language-sh">acadus-exp status [RUN]
+</code></pre>
+<p>With <code>RUN</code>: finalizes the run if its job has ended, then prints <code>{"status": "success", "active": BOOL,
+...summary, "warnings": [...]}</code>. An unknown run is a failure with <code>code: run-not-found</code>.</p>
+<p>Without it: looks at every run that has a job file (running, queued, or lost), finalizes those that
+ended, and prints <code>{"status": "success", "runs": [summary, ...], "active": N, "problems": [...],
+"warnings": [...]}</code>. A run that was finalized by this call is listed with its final state, and it is
+gone from the next call. <code>active</code> counts the runs that are <code>queued</code> or <code>running</code>. A run whose host cannot
+be reached is listed in <code>problems</code> and left as it was (its job keeps running).</p>
+<p>For a run in progress, the summary has <code>scheduler_state</code> (Slurm's state word, such as <code>PENDING</code> or <code>RUNNING</code>) and
+<code>scheduler_detail</code> (Slurm's reason for a pending job, such as <code>Priority</code> or <code>Resources</code>). A finished run's summary has
+<code>scheduler_state</code> as the record holds it: <code>COMPLETED</code>, <code>TIMEOUT</code>, <code>OUT_OF_MEMORY</code>, <code>NODE_FAIL</code>, and so on. With <code>RUN</code>, a host that
+cannot be reached is a failure with <code>code: host-unreachable</code>, <code>auth-failed</code>, or <code>host-key</code>, and a <code>reason</code> that says the job keeps running.</p>
+<h2 id="logs">logs<a class="anchor" href="#logs" title="Permanent link">#</a></h2>
+<pre><code class="language-sh">acadus-exp logs RUN [--stderr] [--follow] [--offset BYTES] [--limit BYTES]
+</code></pre>
+<p>Prints the log, then the JSON line <code>{"status": "success", "run_id": ..., "state": ..., "stream":
+"stdout", "next_offset": N}</code>. With <code>-q</code> the text is not printed and the JSON line has it as <code>text</code>, so
+a program can read a log in pieces with <code>--offset</code> and <code>--limit</code>. <code>--follow</code> keeps going until the
+run ends (Ctrl-C stops the following and leaves the run alone), and cannot be combined with <code>-q</code> (<code>code: invalid-arguments</code>).</p>
+<h2 id="cancel">cancel<a class="anchor" href="#cancel" title="Permanent link">#</a></h2>
+<pre><code class="language-sh">acadus-exp cancel RUN
+</code></pre>
+<p>Prints <code>{"status": "success", "requested": true, "message": ..., ...summary}</code> after it has stopped a
+run. When the run had already ended (or is lost) it prints <code>"status": "no-op"</code> and <code>"requested": false</code>
+with the current state, and exits 0. A run whose job file is missing (it is still starting, or the file is gone) fails with <code>code: no-job</code>. See <a href="running.html#cancelling">Running a producer</a>.</p>
+<h2 id="runs">runs<a class="anchor" href="#runs" title="Permanent link">#</a></h2>
+<pre><code class="language-sh">acadus-exp runs [--producer ID] [--state STATE] [--active] [--limit N]
+</code></pre>
+<p>Finalizes the detached runs that ended, then lists the records of <code>.acadus/runs/</code> (version 1 and 2),
+newest first: <code>{"status": "success", "runs": [summary, ...], "total": N, "skipped": N, "warnings": [...]}</code>.
+<code>--active</code> keeps the runs that are <code>queued</code> or <code>running</code> (the runs in flight, from <code>.acadus/jobs/</code>, after finalizing those that ended). <code>total</code> counts the matches before <code>--limit</code> (default 50, <code>0</code> for all). <code>skipped</code> counts files that are not
+readable records. A version 1 record has <code>record_version: 1</code> and <code>runner: "built-in"</code>.</p>
+<h2 id="targets-check">targets check<a class="anchor" href="#targets-check" title="Permanent link">#</a></h2>
+<pre><code class="language-sh">acadus-exp targets check [NAME]
+</code></pre>
+<p>Checks one target (<code>NAME</code>, else <code>default</code>, else the implicit <code>local</code> target) against this machine and
+prints <code>{"status": "success", "target": NAME, "checks": [...], "failed": N, "warnings": N}</code>. The
+status is <code>failure</code>, with a <code>reason</code>, and the exit code 1 when a check failed. Each check is
+<code>{"check": NAME, "status": "ok" | "warning" | "failed", "message": TEXT}</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Check</th>
+<th>What it looks at</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>config</code></td>
+<td>one entry per static problem of the configuration (<a href="configuration.html#validation">Compute configuration</a>); an invalid target reports these and stops</td>
+</tr>
+<tr>
+<td><code>host</code>, <code>scheduler</code>, <code>environment-kind</code></td>
+<td>the kind is built in this version</td>
+</tr>
+<tr>
+<td><code>code</code></td>
+<td>the code mode fits the host (<code>sync</code> and <code>clone</code> need a remote host)</td>
+</tr>
+<tr>
+<td><code>workdir</code>, <code>records</code></td>
+<td>the run directory and <code>.acadus/runs/</code> accept a new file (for an ssh host, <code>workdir</code> is created on the host and a file is written and removed there)</td>
+</tr>
+<tr>
+<td><code>connection</code>, <code>helper-python</code>, <code>rsync</code>, <code>git</code>, <code>clone</code>, <code>data:PATH</code>, <code>code-dir</code></td>
+<td>for an ssh host, on the host: it answers (a failure carries the code <code>host-unreachable</code>, <code>auth-failed</code>, or <code>host-key</code>); <code>helper_python</code> is Python 3.8 or later; <code>rsync</code> exists on both sides (a warning: <code>scp</code> copies instead); <code>git</code> exists (a warning, a failure with <code>code: clone</code>); with <code>code: clone</code>, the host can read <code>origin</code>; each <code>data</code> path exists (a warning); a warning that settings relative to the code directory were checked against the work directory since no earlier run exists. See <a href="remote.html#targets-check">Remote hosts</a></td>
+</tr>
+<tr>
+<td><code>git</code></td>
+<td><code>git</code> is on <code>PATH</code> (a warning when not)</td>
+</tr>
+<tr>
+<td><code>sbatch</code>, <code>squeue</code>, <code>scancel</code>, <code>sacct</code>, <code>partition</code>, <code>time</code>, <code>gpus</code>, <code>account</code></td>
+<td>for a <code>slurm</code> scheduler: the commands are found on the host (<code>sacct</code> is a warning), the partition is in <code>sinfo</code>, <code>time</code> is within its limit, <code>gpus</code> finds a gpu gres, and <code>account</code> is one of the user's. See <a href="remote.html#targets-check">Remote hosts</a></td>
+</tr>
+<tr>
+<td><code>apptainer</code>, <code>cache</code>, <code>image</code>, <code>gpus</code>, <code>mounts</code></td>
+<td>for <code>apptainer</code>: the program and version, a writable cache folder, the image (digest, or file) with a trivial <code>apptainer exec</code> that shows user namespaces work, <code>nvidia-smi</code> with <code>nv</code>, and the mount sources</td>
+</tr>
+<tr>
+<td><code>module-system</code>, <code>module:NAME</code></td>
+<td>for <code>modules</code>: Lmod or Environment Modules is found and its init file, and each module loads. The inner environment's checks follow</td>
+</tr>
+<tr>
+<td><code>interpreter</code></td>
+<td>for <code>bare</code>: the interpreter runs and its version</td>
+</tr>
+<tr>
+<td><code>environment</code>, <code>requirements</code></td>
+<td>for <code>venv</code>: the folder, its <code>bin/python</code>, and the requirements file</td>
+</tr>
+<tr>
+<td><code>conda</code>, <code>environment</code>, <code>python</code></td>
+<td>for <code>conda</code>: the tool is found and runs (<code>conda</code>, <code>mamba</code>, or <code>micromamba</code>), the named environment or the prefix exists, and Python runs in it</td>
+</tr>
+<tr>
+<td><code>docker</code> or <code>podman</code>, <code>daemon</code>, <code>image</code>, <code>gpus</code>, <code>mounts</code></td>
+<td>for a container: the binary, the daemon (<code>docker info</code>) or a working rootless podman, the image present or known to the registry (a warning when it cannot tell, a failure with <code>pull: never</code>), GPU support when <code>gpus</code> is set (a warning, never a failure), and the mount sources (a warning)</td>
+</tr>
+<tr>
+<td><code>uv</code>, <code>project</code>, <code>lock</code></td>
+<td>for <code>uv</code>: <code>uv</code> runs, the project folder and <code>pyproject.toml</code> exist, <code>uv.lock</code> exists (a warning without it, a failure with <code>frozen: true</code>)</td>
+</tr>
+</tbody>
+</table>
+<h2 id="experiment">experiment<a class="anchor" href="#experiment" title="Permanent link">#</a></h2>
+<pre><code class="language-sh">acadus-exp experiment run ID [--target NAME] [--dry-run] [--detach] [--rerun]
+acadus-exp experiment status ID
+acadus-exp experiment cancel ID
+acadus-exp experiment list
+acadus-exp experiment compare ID [--metric ARTIFACT]... [--format json|table]
+acadus-exp experiment aggregate ID [--metric ARTIFACT]...
+acadus-exp experiment export ID [--outcome OUTCOME] [--statement TEXT] [--out DIR]
+                                [--run-format acadus-run/2|acadus-run/1] [--allow-incomplete] [--omit-experiment]
+</code></pre>
+<p>An experiment is a sweep of one producer over parameters and seeds, declared in
+<code>.acadus/experiments/ID.yaml</code>. <a href="experiments.html">Experiments</a> specifies the file, the order of the planned runs,
+resume, the budget, concurrent runs, the aggregate, and the export. The JSON of each command:</p>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>JSON line</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>run</code></td>
+<td>the fields of <code>status</code> below after the invocation ended, <code>warnings</code>, and <code>status</code> <code>success</code> when every planned run finished or the budget of runs stopped the invocation with no failure, else <code>failure</code> with a <code>reason</code>. After <code>--detach</code>: <code>detached: true</code> and <code>pid</code>, with the driver's first state. With <code>--dry-run</code>: <code>dry_run: true</code>, <code>configurations</code>, <code>runs</code> (each with <code>index</code>, <code>configuration</code>, <code>params</code>, <code>seed</code>, <code>action</code>: <code>run</code>, <code>skip</code>, or <code>deferred</code>), <code>to_run</code>, <code>skipped</code>, <code>deferred</code></td>
+</tr>
+<tr>
+<td><code>status</code></td>
+<td><code>experiment_id</code>, <code>producer</code>, <code>state</code> (<code>not-started</code>, <code>running</code>, <code>complete</code>, <code>incomplete</code>), <code>driver</code> (<code>alive</code>, <code>pid</code>), <code>stopped</code>, <code>target</code>, <code>commit</code>, <code>concurrency</code>, <code>budget</code>, <code>tests</code>, <code>started_at</code>, <code>ended_at</code>, <code>started_runs</code>, <code>counts</code> (<code>planned</code>, <code>pending</code>, <code>queued</code>, <code>running</code>, <code>finished</code>, <code>failed</code>, <code>cancelled</code>, <code>lost</code>), <code>runs</code> (a list of <code>index</code>, <code>configuration</code>, <code>params</code>, <code>seed</code>, <code>run_id</code>, <code>state</code>, <code>reused</code>, and <code>error</code> for a run that did not start; on a <code>slurm</code> target also <code>job_id</code> as <code>ARRAY_TASK</code>, <code>scheduler_state</code>, and <code>scheduler_detail</code> for a queued task), <code>warnings</code></td>
+</tr>
+<tr>
+<td><code>cancel</code></td>
+<td>the fields of <code>status</code> after the stop, and <code>cancelled</code> (<code>status</code> is <code>no-op</code> when nothing was in progress or pending)</td>
+</tr>
+<tr>
+<td><code>list</code></td>
+<td><code>experiments</code>: for each file <code>id</code>, <code>path</code>, <code>valid</code>, <code>problems</code>, and when readable <code>producer</code>, <code>target</code>, <code>concurrency</code>, <code>budget</code>, <code>tests</code>, <code>description</code>, <code>planned</code>, plus <code>state</code>, <code>counts</code>, and <code>stopped</code></td>
+</tr>
+<tr>
+<td><code>compare</code></td>
+<td><code>experiment_id</code>, <code>producer</code>, <code>commit</code>, <code>tests</code>, <code>metrics</code>, <code>configurations</code> (each with <code>index</code>, <code>id</code>, <code>key</code>, <code>params</code>, <code>runs</code>, <code>run_ids</code>, and <code>metrics</code> of <code>n</code>, <code>mean</code>, <code>std</code>, <code>min</code>, <code>max</code>, <code>run_ids</code>), <code>warnings</code>, and <code>table</code> with <code>--format table</code></td>
+</tr>
+<tr>
+<td><code>aggregate</code></td>
+<td><code>aggregate</code> (the path), <code>record</code> (the path of the pseudo-producer's record), <code>run_id</code>, <code>producer_id</code>, <code>reused</code>, <code>runs</code>, <code>configurations</code></td>
+</tr>
+<tr>
+<td><code>export</code></td>
+<td><code>bundle</code>, <code>directory</code>, <code>runs</code>, <code>excluded</code>, <code>total_bytes</code>, <code>run_format</code>, <code>aggregate</code>, <code>files</code>, <code>command</code>, <code>argv</code>, <code>warnings</code></td>
+</tr>
+</tbody>
+</table>
+<p><code>--detach</code> starts the driver as a background process. Failures have a <code>code</code>: <code>experiment-not-found</code>,
+<code>experiment-not-run</code>, <code>invalid-experiment</code> (with <code>problems</code>), <code>concurrency-needs-isolation</code>,
+<code>experiment-busy</code>, <code>experiment-incomplete</code>, <code>invalid-arguments</code> (an unknown <code>--outcome</code> or <code>--run-format</code>), <code>driver-timeout</code> (a detached driver did not report in time), <code>unknown-metric</code>, <code>nothing-to-aggregate</code>, <code>nothing-to-export</code>,
+<code>too-many-runs</code>, <code>bundle-too-large</code>, <code>driver-failed</code>, and the codes of <code>run</code> (<code>unknown-target</code>,
+<code>invalid-target</code>, and so on).</p>
+<h2 id="track-push">track push<a class="anchor" href="#track-push" title="Permanent link">#</a></h2>
+<pre><code class="language-sh">acadus-exp track push [RUN | --experiment ID | --all] [--tracker NAME] [--force]
+</code></pre>
+<p>Mirrors finished runs to the trackers configured under <code>trackers:</code> (<a href="trackers.html">Trackers</a>). Name exactly one of a run id,
+<code>--experiment ID</code>, or <code>--all</code>. A named run is always mirrored. <code>--experiment</code> and <code>--all</code> mirror the runs that never reached a tracker
+or whose note holds an error; <code>--force</code> mirrors every selected run again. <code>--tracker NAME</code> limits the push to one tracker.</p>
+<p>JSON line: <code>selected</code>, <code>pushed</code>, <code>failed</code>, <code>skipped</code>, <code>runs</code> (each with <code>run_id</code> and <code>trackers</code>, a map of tracker kind to <code>ok</code> and <code>external_id</code> or <code>error</code>),
+<code>warnings</code>, and <code>status</code> <code>success</code>, or <code>failure</code> with a <code>reason</code> while a run could not be mirrored. Failures have a <code>code</code>: <code>no-tracker</code> (none is
+enabled, or <code>--tracker</code> names one that is not configured), <code>invalid-arguments</code> (not exactly one selection), <code>run-not-found</code>, and
+<code>experiment-not-found</code> (no finished run belongs to the experiment).</p>
+<h2 id="track-status">track status<a class="anchor" href="#track-status" title="Permanent link">#</a></h2>
+<pre><code class="language-sh">acadus-exp track status
+</code></pre>
+<p>Prints the configured trackers. JSON line: <code>trackers</code> (each with <code>kind</code>, <code>enabled</code>, <code>tracking_uri</code> without credentials, <code>experiment_name</code>, <code>artifacts</code>,
+<code>available</code>, <code>version</code>, <code>problem</code> when the adapter cannot load, <code>mirrored_runs</code>, <code>runs_with_errors</code>, and <code>last_mirror</code> with <code>ok</code>, <code>run_id</code>, <code>at</code>, and <code>message</code>),
+<code>problems</code> (those of the <code>trackers</code> block), and <code>retry</code>, the command that retries the failed runs.</p>
+<h2 id="track-import">track import<a class="anchor" href="#track-import" title="Permanent link">#</a></h2>
+<pre><code class="language-sh">acadus-exp track import --experiment NAME [--tracker NAME] [--limit N]
+</code></pre>
+<p>Lists the runs of a tracker's experiment, newest first, and creates no run records (<a href="trackers.html#listing-runs-from-a-tracker">why</a>).
+JSON line: <code>tracker</code>, <code>experiment</code>, <code>count</code>, <code>runs</code> (each with <code>external_id</code>, <code>name</code>, <code>state</code>, <code>start_time</code>, <code>params</code>, <code>metrics</code>, <code>tags</code>, <code>acadus_run_id</code>), and <code>note</code>.
+A tracker that cannot be reached, a missing experiment, and a missing adapter fail with <code>code: tracker-failed</code>, and <code>no-tracker</code> when none is enabled.</p>
+<h2 id="serve-mcp">serve mcp<a class="anchor" href="#serve-mcp" title="Permanent link">#</a></h2>
+<pre><code class="language-sh">acadus-exp --project PATH serve mcp
+</code></pre>
+<p>Starts the MCP server on stdio for the project. It needs the <code>mcp</code> extra (<code>pip install 'acadus-exp[mcp]'</code>) and
+a project. It prints no JSON line; stdout carries the protocol. See <a href="mcp.html">MCP server</a>.</p>
+<h2 id="agent">agent<a class="anchor" href="#agent" title="Permanent link">#</a></h2>
+<pre><code class="language-sh">acadus-exp agent install claude|codex [--scope user|project|local] [--name NAME] [--dry-run]
+acadus-exp agent uninstall claude|codex [--scope ...] [--name NAME] [--dry-run]
+</code></pre>
+<p><code>install</code> runs <code>claude mcp add</code> (scope <code>user</code> by default; <code>project</code> writes <code>.mcp.json</code>, <code>local</code> is private to this
+directory) or <code>codex mcp add</code> (which always writes <code>~/.codex/config.toml</code>) for <code>python -m acadus_exp --project
+ROOT serve mcp</code>, after removing a registration of the same name. <code>--dry-run</code> prints the commands and runs
+nothing. The result is <code>{"status": "success" | "partial", "agent", "scope", "server", "command", "steps"}</code>;
+<code>partial</code> means the agent's CLI is missing or failed, and <code>steps</code> holds the command to run yourself.</p>
+  </article>
+  <nav class="pager"><a href="trackers.html"><span>previous</span>Trackers</a><a href="mcp.html" style="text-align:right"><span>next</span>MCP server</a></nav>
+</main>
+</div>
+</body>
+</html>
