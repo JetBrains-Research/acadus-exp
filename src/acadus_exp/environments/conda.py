@@ -27,7 +27,7 @@ import shutil
 from collections.abc import Mapping
 from typing import ClassVar
 
-from ..interfaces import API_VERSION, AcadusExpPluginError, Command, HostError, WrappedCommand
+from ..interfaces import API_VERSION, AcadusExpPluginError, Command, HostError, HostPath, WrappedCommand
 from . import code_path, python_version
 
 INSTALL_DIRS = ("~/miniconda3", "~/anaconda3", "~/miniforge3", "~/mambaforge", "~/micromamba", "/opt/conda", "/opt/miniconda3")
@@ -58,7 +58,7 @@ class CondaEnvironment:
     @property
     def prefix(self) -> str | None:
         p = self.spec.options.get("prefix")
-        return code_path(self.code_dir, p) if p else None
+        return code_path(self.code_dir, p, self.host) if p else None
 
     @property
     def label(self) -> str:
@@ -70,10 +70,10 @@ class CondaEnvironment:
     def find_exe(self) -> str | None:
         """The program to run, or None when a local host has none."""
         explicit = self.spec.options.get("exe")
+        if self.host.kind != "local":
+            return self._remote_exe(explicit)
         if explicit:
             return os.path.expanduser(explicit)
-        if self.host.kind != "local":
-            return self.tool
         found = shutil.which(self.tool)
         if found:
             return found
@@ -87,6 +87,29 @@ class CondaEnvironment:
                 if os.path.exists(path):
                     return path
         return None
+
+    def _remote_exe(self, explicit: str | None) -> str:
+        """On a remote host a non-login shell has a short `PATH`: `exe`, else the tool on `PATH`, else the usual install folders of the account."""
+        cached = getattr(self, "_found", None)
+        if cached:
+            return cached
+        if explicit:
+            found = HostPath(explicit)
+        else:
+            found = self.tool
+            candidates = [self.tool] + [HostPath(f"{base}/{sub}/{self.tool}") for base in INSTALL_DIRS for sub in ("bin", "condabin")]
+            candidates += [HostPath(f"~/.local/bin/{self.tool}")]
+            for candidate in candidates:
+                try:
+                    if self.host.run([candidate, "--version"], timeout=30).returncode == 0:
+                        found = candidate
+                        break
+                except HostError as e:
+                    if e.code:  # the connection failed: the next candidate would fail the same way
+                        raise
+                    continue
+        self._found = found
+        return found
 
     def _exe(self) -> str:
         exe = self.find_exe()

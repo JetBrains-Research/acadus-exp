@@ -185,8 +185,13 @@ while a run is in progress, `stdout_file` for an empty stream). `target` is the 
 A failure before a run exists has no run id and a stable `code`: `unknown-producer`,
 `invalid-producer`, `unknown-target`, `invalid-target` (with `problems`), `invalid-params` (with
 `problems`), `invalid-timeout`, `runner-error`, `cwd-missing`, `script-missing`, `interpreter-missing`,
-`environment-error`, `not-available` (a host, scheduler, environment, or code mode that is not built),
-`lock-held` (with `holder`), and `submit-failed`.
+`environment-error`, `not-available` (a scheduler or environment that is not built),
+`lock-held` (with `holder`), and `submit-failed`. An ssh target adds `host-unreachable`, `auth-failed`,
+`host-key`, `ssh-missing`, and `host-error` (a connection failure, with ssh's own message), `helper-python` (the
+host's Python is missing or older than 3.8), `sync-failed` (the code on the host differs from the local files, or a
+copy failed), `sync-lock-held` (another sync into the same work directory did not finish in 300 s), and
+`clone-failed` (`code: clone` could not clone or check out). The same connection codes can come from `status`,
+`logs`, `cancel`, and `runs` when the host cannot be reached; the run stays as it was and the command can be repeated.
 
 ## status
 
@@ -249,8 +254,9 @@ status is `failure`, with a `reason`, and the exit code 1 when a check failed. E
 |---|---|
 | `config` | one entry per static problem of the configuration ([Compute configuration](configuration.md#validation)); an invalid target reports these and stops |
 | `host`, `scheduler`, `environment-kind` | the kind is built in this version |
-| `code` | `shared` is built; `sync` and `clone` are not |
-| `workdir`, `records` | the run directory and `.acadus/runs/` accept a new file |
+| `code` | the code mode fits the host (`sync` and `clone` need a remote host) |
+| `workdir`, `records` | the run directory and `.acadus/runs/` accept a new file (for an ssh host, `workdir` is created on the host and a file is written and removed there) |
+| `connection`, `helper-python`, `rsync`, `git`, `clone`, `data:PATH`, `code-dir` | for an ssh host, on the host: it answers (a failure carries the code `host-unreachable`, `auth-failed`, or `host-key`); `helper_python` is Python 3.8 or later; `rsync` exists on both sides (a warning: `scp` copies instead); `git` exists (a warning, a failure with `code: clone`); with `code: clone`, the host can read `origin`; each `data` path exists (a warning); a warning that settings relative to the code directory were checked against the work directory since no earlier run exists. See [Remote hosts](remote.md#targets-check) |
 | `git` | `git` is on `PATH` (a warning when not) |
 | `interpreter` | for `bare`: the interpreter runs and its version |
 | `environment`, `requirements` | for `venv`: the folder, its `bin/python`, and the requirements file |

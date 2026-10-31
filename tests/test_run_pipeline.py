@@ -187,8 +187,8 @@ def test_a_missing_venv_fails_before_a_run_exists(exp, capsys):
 
 
 def test_targets_that_need_what_is_not_built_are_refused(exp, capsys):
-    exp.compute("targets:\n  r: {host: {ssh: box}, workdir: /scratch/x}\n  c: {env: {kind: apptainer, image: /x.sif}}\n  s: {code: sync, workdir: /tmp/w}\n")
-    for name, word in (("r", "no host named 'ssh'"), ("c", "no environment named 'apptainer'"), ("s", "code: sync")):
+    exp.compute("targets:\n  c: {env: {kind: apptainer, image: /x.sif}}\n")
+    for name, word in (("c", "no environment named 'apptainer'"),):
         code, out = run_cli(capsys, "run", "hello", "--target", name)
         assert code == 1 and out["code"] == "not-available" and word in out["reason"]
 

@@ -51,7 +51,7 @@ def test_builtins_are_found_without_entry_points():
     assert reg.kinds("runner") == ("python", "command")
     assert reg.get("runner", "python") is PythonRunner
     assert reg.problems() == []
-    assert reg.kinds("host") == ("local",)
+    assert reg.kinds("host") == ("local", "ssh")
     assert reg.kinds("scheduler") == ("direct",)
     assert reg.kinds("environment") == ("bare", "venv", "uv", "conda", "docker", "podman")
 
@@ -73,7 +73,7 @@ def test_incompatible_api_version_is_reported_not_loaded():
     class Old(GoodHost):
         api_version = 0
     reg = registry.discover(entry_points=eps(**{"acadus_exp.hosts": [FakeEP("old", "p:Old", lambda: Old)]}))
-    assert reg.kinds("host") == ("local",)
+    assert reg.kinds("host") == ("local", "ssh")
     (p,) = reg.problems()
     assert p.severity == "warning" and "incompatible" in p.message and "api_version 0" in p.message
     with pytest.raises(KeyError, match="incompatible"):
@@ -88,7 +88,7 @@ def test_plugin_that_raises_on_import_is_isolated():
         raise SystemExit(3)
 
     reg = registry.discover(entry_points=eps(**{"acadus_exp.hosts": [FakeEP("a", "p:A", boom), FakeEP("b", "p:B", exits), FakeEP("ok", "p:G", lambda: type("ok", (GoodHost,), {"kind": "ok"}))]}))
-    assert reg.kinds("host") == ("local", "ok")
+    assert reg.kinds("host") == ("local", "ssh", "ok")
     msgs = [p.message for p in reg.problems()]
     assert any("RuntimeError: no module named torch" in m for m in msgs)
     assert any("SystemExit" in m for m in msgs)

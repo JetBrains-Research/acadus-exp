@@ -18,16 +18,22 @@ import tempfile
 from pathlib import Path
 
 from ..fingerprint import hash_file
-from ..interfaces import HostError
+from ..interfaces import HostError, HostPath
 
 VERSION_PROBE = "import platform;print(platform.python_version())"
 
 
-def code_path(code_dir: str | None, path: str) -> str:
-    """`path` against the run's code directory (absolute and `~` paths stay as they are)."""
-    path = os.path.expanduser(path)
+def code_path(code_dir: str | None, path: str, host=None) -> str:
+    """`path` against the run's code directory (absolute and `~` paths stay as they are).
+
+    On a remote host a `~/` or `$VAR` path is not expanded here: it becomes a `HostPath`, which the
+    host's shell expands when a command uses it."""
+    remote = host is not None and getattr(host, "kind", "local") != "local"
+    if remote and path.startswith(("~", "$")):
+        return HostPath(path)
+    path = path if remote else os.path.expanduser(path)
     if posixpath.isabs(path) or not code_dir:
-        return path
+        return HostPath(path) if remote and posixpath.isabs(path) else path
     return posixpath.normpath(posixpath.join(code_dir, path))
 
 

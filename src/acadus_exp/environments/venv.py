@@ -14,7 +14,7 @@ import os
 from collections.abc import Mapping
 from typing import ClassVar
 
-from ..interfaces import API_VERSION, AcadusExpPluginError, Command, HostError, WrappedCommand
+from ..interfaces import API_VERSION, AcadusExpPluginError, Command, HostError, HostPath, WrappedCommand
 from . import code_path, file_hash_on_host, freeze_hash, python_version
 
 
@@ -29,10 +29,11 @@ class VenvEnvironment:
 
     @property
     def path(self) -> str:
-        return code_path(self.code_dir, self.spec.options["path"])
+        return code_path(self.code_dir, self.spec.options["path"], self.host)
 
     def project_python(self) -> str:
-        return f"{self.path}/bin/python"
+        py = f"{self.path}/bin/python"
+        return HostPath(py) if isinstance(self.path, HostPath) else py
 
     def _require(self) -> str:
         py = self.project_python()
@@ -42,7 +43,12 @@ class VenvEnvironment:
 
     def wrap(self, command: Command, *, run_dir: str) -> WrappedCommand:
         self._require()
-        base = os.environ.get("PATH", "") if self.host.kind == "local" else "$PATH"
+        if self.host.kind != "local":
+            # The remote PATH is not known here, so the shell that starts the command extends it.
+            from ..hosts.ssh import quote_path
+            q = quote_path(self.path)
+            return WrappedCommand(tuple(command.argv), prelude=(f"export VIRTUAL_ENV={q}", f'export PATH={q}"/bin:$PATH"'))
+        base = os.environ.get("PATH", "")
         env = {"VIRTUAL_ENV": self.path, "PATH": f"{self.path}/bin{os.pathsep}{base}" if base else f"{self.path}/bin"}
         return WrappedCommand(tuple(command.argv), env=env)
 
@@ -64,7 +70,7 @@ class VenvEnvironment:
                 return out
         req = self.spec.options.get("requirements")
         if req:
-            h = file_hash_on_host(self.host, code_path(self.code_dir, req))
+            h = file_hash_on_host(self.host, code_path(self.code_dir, req, self.host))
             if h:
                 out["lockfile_hash"], out["lock_source"] = h, f"requirements file {req}"
         return out
@@ -78,6 +84,6 @@ class VenvEnvironment:
             return [{"check": "environment", "status": "failed", "message": f"{py} does not run: {problem}"}]
         out = [{"check": "environment", "status": "ok", "message": f"{self.path} is a virtual environment with Python {version}"}]
         req = self.spec.options.get("requirements")
-        if req and not self.host.exists(code_path(self.code_dir, req)):
+        if req and not self.host.exists(code_path(self.code_dir, req, self.host)):
             out.append({"check": "requirements", "status": "warning", "message": f"the requirements file {req} does not exist"})
         return out

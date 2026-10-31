@@ -2,8 +2,9 @@
 
 A target says where and how a producer runs. Targets live in three YAML files, merged key by
 key. This page describes what `acadus-exp targets list`, `targets show`, and `targets check` read, and
-what `run` uses of it today: host `local`, scheduler `direct`, the environments `bare`, `venv`, and
-`uv`, and `code: shared` (see [Running a producer](running.md)). The other kinds validate but are
+what `run` uses of it today: hosts `local` and `ssh`, scheduler `direct`, the environments `bare`, `venv`,
+`uv`, `conda`, `docker`, and `podman`, and all three code modes (see [Running a producer](running.md) and
+[Remote hosts](remote.md)). The other kinds (`slurm`, `modules`, `apptainer`) validate but are
 refused at run time with the code `not-available`.
 
 ## Layers
@@ -83,7 +84,7 @@ which `targets check` will verify.
 |---|---|
 | `bare` | `interpreter` (default `python3`) |
 | `venv` | `path` (required), `requirements` (project-relative) |
-| `uv` | `python`, `project` (project-relative folder with `pyproject.toml` and `uv.lock`), `frozen` |
+| `uv` | `python`, `project` (project-relative folder with `pyproject.toml` and `uv.lock`), `frozen`, `exe` (the `uv` program; on an ssh host `uv` on `PATH`, then `~/.local/bin/uv` and `~/.cargo/bin/uv` are tried without it) |
 | `conda` | exactly one of `name` and `prefix`; `tool`: `conda`, `mamba`, or `micromamba`; `exe` |
 | `modules` | `load` (required list), `purge`, `inner` |
 | `docker`, `podman` | `image` (required), `mounts`, `gpus`, `extra_args`, `pull`, `user` |
@@ -156,6 +157,8 @@ Use `setup` for lines that do not describe the environment, such as the module t
 |---|---|
 | `workdir` | Where runs live: `<workdir>/<project>/<run id>/`. Required for an ssh host. On a remote host it must be absolute, start with `~`, or start with a variable; a relative path is an error |
 | `code` | `sync` (rsync of the tree at the run's commit plus the dirty patch), `clone` (git clone at the commit), or `shared` (the host sees the same files). Default: `sync` for ssh, `shared` for local. `sync` and `clone` need a `workdir` |
+| `sync` | `{exclude: [PATTERN, ...]}`: rsync-style patterns left out of a `code: sync` copy, in addition to `.acadus/`, `.git/`, `__pycache__/`, `*.pyc`, `.DS_Store`, the `data` paths, and the producer's declared outputs. `big/` matches a folder at any depth, `/data` only at the top. A warning with `code: shared` |
+| `helper_python` | The interpreter that runs the host helper on an ssh host (default `python3`); Python 3.8 or later, a program name or path without spaces |
 | `shared_path` | With `code: shared` on an ssh host: where the project folder appears on the host |
 | `shared_acknowledged` | With `code: shared` on an ssh host and no `shared_path`: `true` says the host sees the same path as this machine. One of the two is required |
 | `setup` | Shell lines run before the environment starts; a single string is one line |
@@ -186,15 +189,16 @@ environment kinds, a missing `image`, `path`, `load`, or alias, malformed mounts
 sizes, and ports, a relative `workdir` or cache or conda prefix on an ssh host, a missing
 `workdir` on an ssh host, `code: shared` on an ssh host without `shared_path` or
 `shared_acknowledged`, `shared_path` without `code: shared`, `data` keys that are not
-project-relative, `env_vars` given values, `modules` nested in `modules`, and a container kind
+project-relative, a malformed `sync` or `helper_python`, `env_vars` given values, `modules` nested in `modules`, and a container kind
 inside `modules`.
 
 Warnings: `slurm` on a local host, `docker` or `podman` under `slurm`, `modules` on a local
 host, `user` or `port` in the shared project file, a variable that is not set locally.
 
 `acadus-exp targets check` runs these static checks and the checks against this machine
-(interpreter, `uv`, virtual environment, writable `workdir`). Checks against a remote host
-(`sbatch` present, daemon access) belong to later releases.
+(interpreter, `uv`, virtual environment, writable `workdir`). For an ssh host it connects and runs the
+checks on the host (connection, helper Python, `rsync`, `git`, `workdir`, data paths, the environment); see
+[Remote hosts](remote.md#targets-check). Checks that need `sbatch` belong to the Slurm release.
 
 Kinds that a plugin adds through the [registry](architecture.md) are accepted and their
 settings are kept as given, without field checks.

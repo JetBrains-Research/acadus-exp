@@ -39,7 +39,7 @@ BUILTIN_KINDS: dict[str, tuple[str, ...]] = {
     "environment": ("bare", "venv", "uv", "conda", "modules", "docker", "podman", "apptainer"),
 }
 
-_TARGET_KEYS = ("host", "scheduler", "env", "workdir", "code", "setup", "env_vars", "data", "shared_path", "shared_acknowledged")
+_TARGET_KEYS = ("host", "scheduler", "env", "workdir", "code", "setup", "env_vars", "data", "shared_path", "shared_acknowledged", "sync", "helper_python")
 _TOP_KEYS = ("targets", "default")
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
 _ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
@@ -123,6 +123,8 @@ class Target:
     data: Mapping[str, str] = field(default_factory=dict)
     shared_path: str | None = None
     shared_acknowledged: bool = False
+    sync_exclude: tuple[str, ...] = ()
+    helper_python: str | None = None
 
     def to_dict(self) -> dict:
         out: dict = {
@@ -140,6 +142,10 @@ class Target:
             out["shared_path"] = self.shared_path
         if self.shared_acknowledged:
             out["shared_acknowledged"] = True
+        if self.sync_exclude:
+            out["sync"] = {"exclude": list(self.sync_exclude)}
+        if self.helper_python:
+            out["helper_python"] = self.helper_python
         return out
 
     @classmethod
@@ -147,7 +153,8 @@ class Target:
         """The target `to_dict` wrote (a job file keeps it, so a later `status` does not need the configuration)."""
         return cls(d["name"], HostSpec.from_dict(d["host"]), SchedulerSpec.from_dict(d["scheduler"]), EnvSpec.from_dict(d["env"]),
                    d.get("workdir"), d.get("code", "shared"), tuple(d.get("setup", ())), tuple(d.get("env_vars", ())),
-                   dict(d.get("data", {})), d.get("shared_path"), bool(d.get("shared_acknowledged", False)))
+                   dict(d.get("data", {})), d.get("shared_path"), bool(d.get("shared_acknowledged", False)),
+                   tuple((d.get("sync") or {}).get("exclude", ())), d.get("helper_python"))
 
 
 def _plain(value: Any) -> Any:
@@ -560,7 +567,10 @@ def _parse_env(raw: Any, iss: _Issues, kinds: Mapping[str, tuple[str, ...]], ex:
             o["requirements"] = v
         return done()
     if kind == "uv":
-        _check_keys(raw, ("kind", "python", "project", "frozen"), where, iss)
+        _check_keys(raw, ("kind", "python", "project", "frozen", "exe"), where, iss)
+        v = _str(rest, "exe", where, iss, ex)
+        if v:
+            o["exe"] = v
         v = _str(rest, "python", where, iss, ex)
         if v:
             o["python"] = v
@@ -707,6 +717,25 @@ def _parse_target(name: str, raw: Any, source: str | None, kinds: Mapping[str, t
     if code == "shared" and not remote and (shared_path is not None or ack):
         iss.warn("shared_path" if shared_path is not None else "shared_acknowledged", "has no effect on a local host")
 
+    sync_exclude: list[str] = []
+    sync_raw = raw.get("sync")
+    if sync_raw is not None:
+        if not isinstance(sync_raw, dict):
+            iss.err("sync", "must be a mapping with 'exclude'")
+        else:
+            _check_keys(sync_raw, ("exclude",), "sync", iss)
+            patterns = _str_list(sync_raw, "exclude", "sync", iss)
+            for pat in patterns or []:
+                if "\n" in pat or "\0" in pat:
+                    iss.err("sync.exclude", f"pattern {pat!r} must be one line")
+                else:
+                    sync_exclude.append(pat)
+        if code == "shared":
+            iss.warn("sync", "has no effect with code: shared")
+    helper_python = _str(raw, "helper_python", "", iss)
+    if helper_python is not None and re.search(r"\s", helper_python):
+        iss.err("helper_python", "must be a program name or path without spaces")
+
     setup = _str_list(raw, "setup", "", iss, allow_scalar=True) or []
     env_vars_raw = raw.get("env_vars")
     env_vars: list[str] = []
@@ -748,7 +777,7 @@ def _parse_target(name: str, raw: Any, source: str | None, kinds: Mapping[str, t
 
     if iss.failed or host is None or scheduler is None or env is None or code is None:
         return None, iss.problems
-    target = Target(name, host, scheduler, env, workdir, code, tuple(setup), tuple(env_vars), data, shared_path, ack)
+    target = Target(name, host, scheduler, env, workdir, code, tuple(setup), tuple(env_vars), data, shared_path, ack, tuple(sync_exclude), helper_python)
     return target, iss.problems
 
 

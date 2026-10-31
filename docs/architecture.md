@@ -13,14 +13,14 @@ nest: the scheduler starts the environment, which runs the producer.
 | Layer | Options | Entry point group | Status |
 |---|---|---|---|
 | Runner | `python`, `command` | `acadus_exp.runners` | built |
-| Host | `local`, `ssh` | `acadus_exp.hosts` | `local` built; `ssh` planned |
+| Host | `local`, `ssh` | `acadus_exp.hosts` | built |
 | Scheduler | `direct`, `slurm` | `acadus_exp.schedulers` | `direct` built; `slurm` planned |
-| Environment | `bare`, `venv`, `uv`, `conda`, `modules`, `docker`, `podman`, `apptainer` | `acadus_exp.environments` | `bare`, `venv`, `uv` built; the rest planned |
+| Environment | `bare`, `venv`, `uv`, `conda`, `modules`, `docker`, `podman`, `apptainer` | `acadus_exp.environments` | `bare`, `venv`, `uv`, `conda`, `docker`, `podman` built; the rest planned |
 | Tracker | MLflow, W&B (optional) | `acadus_exp.trackers` | protocol built, implementations planned |
 
 - A **runner** turns a producer into a command.
 - A **host** is where commands run and files go: `run`, `put`, `get`, `exists`.
-  `ssh` uses a host alias from `~/.ssh/config`, OpenSSH, and `rsync`.
+  `ssh` uses a host alias from `~/.ssh/config`, OpenSSH with one shared control connection, and `rsync`; see [Remote hosts](remote.md).
 - A **scheduler** starts a job and tracks it on one set of job states: `submit`,
   `status`, `cancel`, `logs`. `direct` starts a detached process; `slurm` writes
   an `sbatch` script.
@@ -41,8 +41,8 @@ and acadus-exp is never installed on one.
 Targets are configured in layers, later ones overriding earlier ones key by
 key: `~/.config/acadus/compute.yaml`, `.acadus/compute.yaml` (in git), and
 `.acadus/compute.local.yaml` (git-ignored). **Built:** the layers, the merge, the target
-model, and its static validation ([Compute configuration](configuration.md)). Checking a
-target against a real host is **planned**.
+model, its static validation ([Compute configuration](configuration.md)), and `targets check` against this
+machine and against an ssh host.
 
 The manifest has two versions. **Built:** the reader for both, parameter resolution, and
 `manifest migrate` ([The manifest](manifest.md)). The plugin reads version 1 only.
@@ -61,10 +61,12 @@ Acadus plugin and acadus-kb read.
   `inputs`, `artifacts`, `exit_code`, `env_signature`, `timestamp`; see
   [Artifacts](artifacts.md)), a version 1 record, and the merge of those
   records into the manifest.
-- **Built:** the commands that write version 2 records on a local target: `run`, `status`,
+- **Built:** the commands that write version 2 records on a local or ssh target: `run`, `status`,
   `logs`, `cancel`, `runs`, described in [Running a producer](running.md). A run
   starts the host helper detached through the `direct` scheduler, and the record
-  is finalized from the helper's `status.json`. Remote hosts and Slurm are **planned**.
+  is finalized from the helper's `status.json`. On an ssh host the code is shipped first (`code: sync`, `clone`, or
+`shared`), the artifacts come back after the job, and their hashes are checked against the helper's
+([Remote hosts](remote.md)). Slurm is **planned**.
 
 ## Interfaces
 
@@ -95,8 +97,9 @@ Acadus plugin and acadus-kb read.
 | `acadus_exp.runners` | The `python` and `command` runners |
 | `acadus_exp.runs` | The run pipeline: start, track, finalize, cancel, logs |
 | `acadus_exp.runstore` | Records, job files, and producer locks under `.acadus/` |
+| `acadus_exp.codeship` | Shipping a run's code to a host: the tree at the commit, the dirty patch, data links, the sync lock, `clone` |
 | `acadus_exp.checks` | `targets check` |
-| `acadus_exp.hosts`, `schedulers`, `environments` | `local`; `direct`; `bare`, `venv`, `uv`, `conda`, `docker`, `podman` |
+| `acadus_exp.hosts`, `schedulers`, `environments` | `local`, `ssh`; `direct`; `bare`, `venv`, `uv`, `conda`, `docker`, `podman` |
 | `acadus_exp.mcp_server`, `acadus_exp.agents` | The MCP tools and server; registering the server with Claude Code and Codex |
 | `acadus_exp.errors` | `ExpError`, the failure of the command line |
 | `acadus_exp.problems` | The located problem record shared by the checks |

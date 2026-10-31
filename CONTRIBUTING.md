@@ -20,6 +20,12 @@ sets both up and replaces the slow `pip freeze` in the environment signature.
 |---|---|
 | `pytest -n auto` | A full run before you push. It spreads the tests over one worker per core |
 | `pytest tests/test_artifact.py` | One file while you work |
+| `tests/sshd/run.sh`, then `ACADUS_EXP_SSH_ALIAS=acadus-test-sshd pytest -n0 -m ssh` | The ssh tests, against an sshd in a Docker container (python3, rsync, git). The script builds the image, writes a key under `~/.ssh` and the alias `acadus-test-sshd` into `~/.ssh/config`, and waits for the server. Stop it with `docker rm -f acadus-test-sshd`. CI runs the same in its `ssh` job. Without the variable these tests skip |
+| `ACADUS_EXP_LIVE_HOST=ALIAS pytest -n0 -m live` | The live tests, against a real host you can log in to without a password (the owner's testbed alias is `werver-test`): a full run with `code: sync` and a dirty tree, detach and `status` from a new process, cancel, data mapping, uv, conda, and podman environments, an unreachable host. `ACADUS_EXP_LIVE_BASE` is the work area (default `/scratch/$USER`). With `ACADUS_EXP_LIVE_DOCKER_HOST=ALIAS` and `ACADUS_EXP_LIVE_DOCKER_BASE` (default `~/work/acadus-exp-tests`) the docker tests run too, including one with `gpus: all` that lists the GPU with `nvidia-smi -L`. Each test removes its folder on the host. Never run in CI |
+
+`tests/test_remote_pipeline.py` runs the whole remote path (code shipping, the run directory on a host, fetching artifacts, hashing on the host)
+without a server, through `tests/fakehost.py`, a host of kind `ssh` that runs on this machine. The scenarios in `tests/remote_scenarios.py` are shared by that
+file, by the sshd tests, and by the live tests.
 
 Every test works in its own `tmp_path`. Keep new tests free of fixed ports,
 fixed file names outside `tmp_path`, and timing windows measured in
@@ -36,7 +42,8 @@ changes that touch only documentation.
 | `tests/` | The tests |
 | `docs/` | The documentation; `site/` renders it as the documentation site |
 | `site/` | `build.py`, `site.css`, and the fonts of the documentation site |
-| `.github/workflows/` | `ci.yml` (tests) and `docs.yml` (publishes the site to `gh-pages`) |
+| `tests/sshd/` | The Dockerfile and `run.sh` of the sshd that the ssh tests use |
+| `.github/workflows/` | `ci.yml` (tests, container, conda, and ssh jobs) and `docs.yml` (publishes the site to `gh-pages`) |
 
 ## Conventions
 

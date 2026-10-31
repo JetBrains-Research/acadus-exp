@@ -2,9 +2,9 @@
 
 `acadus-exp run PRODUCER` runs a producer from the manifest on a target and writes a run
 record (version 2, see [Run format](run-format.md)) into `.acadus/runs/`. This page covers the
-local pipeline: host `local`, scheduler `direct`, and the environments `bare`, `venv`, `uv`, `conda`, `docker`, and `podman`.
-Targets with other hosts, schedulers, environments, or `code: sync` and `code: clone` are refused
-with the code `not-available`.
+pipeline for hosts `local` and `ssh` with scheduler `direct`, and the environments `bare`, `venv`, `uv`, `conda`, `docker`, and `podman`.
+[Remote hosts](remote.md) covers what an ssh host adds: code shipping, data mappings, locks, and fetching results.
+Targets with other schedulers or environments (`slurm`, `modules`, `apptainer`) are refused with the code `not-available`.
 
 ```sh
 acadus-exp run train --param lr=0.01 --seed 7        # waits, prints the result as JSON
@@ -38,6 +38,9 @@ its `.err` file when the command never started.
 
 ## Where the code runs
 
+On an ssh host with `code: sync` or `code: clone`, each run gets its own copy of the code under the work directory, and the
+job runs there; see [Remote hosts](remote.md#code-shipping). On the rest of this page, a local target is described.
+
 A local target uses `code: shared`, the default for a local host: the project folder is the working
 directory (`cwd` of the producer is relative to it), and the job reads and writes the project's own
 files. The run directory holds the job's own files: `acadus_helper.py`, `status.json`,
@@ -55,7 +58,7 @@ parameters as `ACADUS_PARAM_<NAME>` (with `params_style` `env` or `both`), and:
 
 | Variable | Value |
 |---|---|
-| `ACADUS_PROJECT_ROOT` | the project root |
+| `ACADUS_PROJECT_ROOT` | the project root; on an ssh host with `sync` or `clone`, the run's code directory on the host |
 | `ACADUS_RUN_ID` | the run id; `acadus_exp.artifact` writes no record of its own when it is set, since the run's record is written here |
 | `ACADUS_PRODUCER_ID` | the producer id |
 | `ACADUS_SEED` | the `--seed`, when given |

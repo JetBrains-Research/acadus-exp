@@ -19,7 +19,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import ClassVar
 
-from ..interfaces import API_VERSION, HostError, HostTimeout, RunResult
+from ..interfaces import API_VERSION, HostError, HostPath, HostTimeout, RunResult
 
 
 def expand(path: str | os.PathLike | None) -> str | None:
@@ -87,6 +87,7 @@ class LocalHost:
         if not argv:
             raise HostError("no command to run")
         full_env = {**os.environ, **(env or {})}
+        argv = [expand(a) if isinstance(a, HostPath) else a for a in argv]
         try:
             proc = subprocess.Popen(list(argv), cwd=expand(cwd), env=full_env,
                                     stdin=subprocess.PIPE if stdin is not None else subprocess.DEVNULL,

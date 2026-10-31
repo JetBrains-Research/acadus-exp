@@ -15,6 +15,7 @@ import os
 import re
 import subprocess
 import unicodedata
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP, Context, Decimal
 from pathlib import Path
@@ -203,7 +204,7 @@ def walk_files(root: Path):
             yield rel.replace(os.sep, "/")
 
 
-def input_paths(root: Path, producer: ProducerDecl) -> list[str]:
+def input_paths(root: Path, producer: ProducerDecl, extra: Iterable[str] = ()) -> list[str]:
     """The paths that enter the inputs hash, sorted by UTF-16 code units and without duplicates:
     the explicit inputs, the script, each argument that does not start with `-` and names an existing
     file or folder, and every file that matches an input glob. Folders and missing paths stay in the
@@ -211,7 +212,7 @@ def input_paths(root: Path, producer: ProducerDecl) -> list[str]:
     root = Path(root)
     explicit = [p for p in producer.inputs if not is_glob(p)]
     globs = [p for p in producer.inputs if is_glob(p)]
-    paths = set(explicit)
+    paths = set(explicit) | set(extra)
     if producer.script not in producer.inputs:
         paths.add(producer.script)
     for arg in producer.args:
@@ -337,18 +338,29 @@ def identity_string(pairs: dict[str, str]) -> str:
 # The inputs hash --------------------------------------------------------------------------
 
 def inputs_hash(root: str | os.PathLike, producer: ProducerDecl, environment: dict | None = None,
-                params: dict | None = None, seed: int | None = None, *, legacy_env_signature: str | None = None) -> str:
+                params: dict | None = None, seed: int | None = None, *, legacy_env_signature: str | None = None,
+                hashes: Mapping[str, str | None] | None = None, extra_paths: Iterable[str] = ()) -> str:
     """The inputs hash. With `legacy_env_signature` it is the v1 algorithm (`fingerprint_version` 1),
     whose last section is that string (`interpreter:<path>;version:<text>`); otherwise it is v2 and
-    `environment` is required. See `docs/run-format.md`, "The inputs hash"."""
+    `environment` is required. See `docs/run-format.md`, "The inputs hash".
+
+    `hashes` (path to hash, or None for a folder or a missing file) replaces reading the files under
+    `root`; a remote run passes the hashes the host helper computed. `extra_paths` adds paths to the
+    list, for inputs that exist on the host and not in `root`."""
     root = Path(root)
     h = hashlib.sha256()
-    for path in input_paths(root, producer):
-        full = root / path
-        if not full.is_file():
-            continue  # a folder or a missing path is skipped (FingerprintService: `?: continue`)
+    for path in input_paths(root, producer, extra_paths):
+        if hashes is not None:
+            digest = hashes.get(path)
+            if not digest:
+                continue
+        else:
+            full = root / path
+            if not full.is_file():
+                continue  # a folder or a missing path is skipped (FingerprintService: `?: continue`)
+            digest = hash_file(full)
         h.update(_utf8(path))
-        h.update(hash_file(full).encode("ascii"))
+        h.update(digest.encode("ascii"))
     if producer.args:
         h.update(_utf8("\u0000".join(producer.args)))
     if producer.env:
@@ -780,6 +792,7 @@ class GitState:
     dirty: bool = False
     root: Path | None = None
     patch_hash: str | None = None
+    untracked: list[str] = field(default_factory=list)  # untracked or ignored own files, relative to the repository root
 
 
 FULL_COMMIT = re.compile(r"^([0-9a-f]{40}|[0-9a-f]{64})$")
@@ -876,7 +889,7 @@ def inspect_git(script: Path, own_files: list[str], base: Path) -> GitState:
         elif not dirty:
             changed = _git(root, "status", "--porcelain=v1", "--untracked-files=all", "--ignored", "--", *specs)
             dirty = bool(changed and changed.strip())
-    state = GitState(True, commit, dirty, root)
+    state = GitState(True, commit, dirty, root, untracked=list(untracked))
     if dirty:
         state.patch_hash = patch_hash_of(root, commit is not None, untracked)
     return state

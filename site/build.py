@@ -27,6 +27,7 @@ PAGES = [
     ("manifest", "docs/manifest.md", "Manifest"),
     ("configuration", "docs/configuration.md", "Compute configuration"),
     ("running", "docs/running.md", "Running a producer"),
+    ("remote", "docs/remote.md", "Remote hosts"),
     ("cli", "docs/cli.md", "Commands"),
     ("mcp", "docs/mcp.md", "MCP server"),
     ("run-format", "docs/run-format.md", "Run format"),
