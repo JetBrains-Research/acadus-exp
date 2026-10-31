@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from . import codeship, fingerprint, runformat, runstore
-from .compute import ComputeConfig, EnvSpec, HostSpec, SchedulerSpec, Target
+from .compute import IMPLICIT_TARGET, ComputeConfig, HostSpec, Target
 from .errors import ExpError
 from .interfaces import AcadusExpPluginError, Command, HostError, JobError, JobHandle, JobSpec, JobState
 from .manifest import ParamError, Producer, resolve_params
@@ -32,7 +32,6 @@ from .problems import errors as error_problems
 TERMINAL = runformat.TERMINAL
 ACTIVE = ("queued", "running")
 GRACE_ENV = "ACADUS_EXP_GRACE"
-IMPLICIT_TARGET = Target("local", HostSpec("local"), SchedulerSpec("direct"), EnvSpec("bare"), None, "shared")
 
 
 def grace_seconds() -> float | None:
@@ -139,12 +138,9 @@ def resolve_target(cfg: ComputeConfig, producer: Producer, name: str | None) -> 
     chosen = name or producer.target or cfg.default
     if chosen is None:
         return IMPLICIT_TARGET
-    entry = cfg.targets.get(chosen)
+    entry = cfg.entry(chosen)
     if entry is None:
-        if chosen == IMPLICIT_TARGET.name and not name and not cfg.targets:
-            return IMPLICIT_TARGET
-        defined = ", ".join(cfg.targets) or "none"
-        raise ExpError(f"no target named '{chosen}' (defined: {defined})", code="unknown-target")
+        raise ExpError(f"no target named '{chosen}' (defined: {cfg.defined()}); name one of these, or add '{chosen}' under `targets:` in .acadus/compute.yaml", code="unknown-target")
     if entry.target is None:
         problems = [p.message for p in error_problems(entry.problems)]
         raise ExpError(f"target '{chosen}' is invalid: {'; '.join(problems)}", code="invalid-target", problems=problems)

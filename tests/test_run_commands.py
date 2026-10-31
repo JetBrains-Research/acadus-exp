@@ -4,6 +4,7 @@ import subprocess
 import sys
 import threading
 import time
+from pathlib import Path
 
 import pytest
 
@@ -70,6 +71,21 @@ def test_logs_of_a_stream_that_was_empty(exp, capsys):
     run_id = run_cli(capsys, "run", "hello")[1]["run_id"]
     code, last = run_cli(capsys, "logs", run_id, "--stderr")
     assert code == 0 and last["text"] == "" and last["next_offset"] == 0
+
+
+def wait_until_ended(exp, run_id, timeout=60):
+    """Waits for the command of a detached run to end by reading its `status.json`, which does not finalize the run."""
+    job = json.loads((exp.root / ".acadus" / "jobs" / f"{run_id}.json").read_text())
+    status = Path(job["run_dir"]) / "status.json"
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        try:
+            if json.loads(status.read_text()).get("state") in ("finished", "failed", "cancelled"):
+                return
+        except (OSError, ValueError):
+            pass
+        time.sleep(0.05)
+    raise AssertionError(f"{run_id} did not end")
 
 
 def test_logs_follow_a_live_run_until_it_ends(exp, capsys):
@@ -312,7 +328,7 @@ def test_the_artifact_changed_after_the_run_has_no_hash(exp, capsys):
     exp.write("scripts/sleepy.py", "import time\nopen('figures_x.txt','w').write('1')\ntime.sleep(1)\n")
     exp.manifest("version: 2\nproducers:\n  - id: sleepy\n    run: {kind: python, script: scripts/sleepy.py}\n    artifacts: [{id: x, kind: figure, path: figures_x.txt}]\n")
     run_id = run_cli(capsys, "run", "sleepy", "--detach")[1]["run_id"]
-    time.sleep(2)
+    wait_until_ended(exp, run_id)  # the command has ended, and nobody has asked for its state yet
     (exp.root / "figures_x.txt").write_text("changed by someone else")
     out = run_cli(capsys, "status", run_id)[1]
     assert out["state"] == "finished" and out["outputs_hash"] == {} and any("changed after the run ended" in w for w in out["warnings"])
@@ -321,7 +337,7 @@ def test_the_artifact_changed_after_the_run_has_no_hash(exp, capsys):
 def test_status_called_by_two_processes_at_once_finalizes_once(exp, capsys):
     exp.write("scripts/hello.py", "import time\ntime.sleep(0.3)\n")
     run_id = run_cli(capsys, "run", "other", "--detach")[1]["run_id"]
-    time.sleep(1.5)
+    wait_until_ended(exp, run_id)
     results = []
 
     def go():
@@ -332,3 +348,33 @@ def test_status_called_by_two_processes_at_once_finalizes_once(exp, capsys):
     [t.join(60) for t in threads]
     assert all(json.loads(r.stdout.strip().splitlines()[-1])["state"] == "finished" for r in results)
     assert [s["state"] for s in exp.record(run_id)["state_history"]] == ["queued", "running", "finished"]
+
+
+# --- the implicit local target ---------------------------------------------------------------------
+
+def test_the_implicit_local_target_has_a_name(exp, capsys):
+    (exp.root / ".acadus" / "compute.yaml").unlink()
+    code, listing = run_cli(capsys, "targets", "list")
+    assert code == 0 and [t["name"] for t in listing["targets"]] == ["local"]
+    assert listing["targets"][0]["implicit"] is True and listing["targets"][0]["valid"] is True
+    code, shown = run_cli(capsys, "targets", "show", "local")
+    assert code == 0 and shown["name"] == "local" and shown["target"]["scheduler"]["kind"] == "direct"
+    assert run_cli(capsys, "targets", "show")[1]["name"] == "local"
+    code, checked = run_cli(capsys, "targets", "check", "local")
+    assert code == 0 and checked["target"] == "local"
+    code, out = run_cli(capsys, "run", "hello", "--target", "local")
+    assert code == 0 and out["state"] == "finished", out
+
+
+def test_a_configured_local_target_replaces_the_implicit_one(exp, capsys):
+    exp.compute("targets:\n  local: {host: local, scheduler: direct, env: {kind: bare, interpreter: %s}}\n" % sys.executable)
+    listing = run_cli(capsys, "targets", "list")[1]
+    assert [t["name"] for t in listing["targets"]] == ["local"] and "implicit" not in listing["targets"][0]
+    assert run_cli(capsys, "targets", "show", "local")[1]["target"]["env"]["interpreter"] == sys.executable
+
+
+def test_an_unknown_target_has_the_same_code_in_every_command(exp, capsys):
+    for argv in (("targets", "show", "nope"), ("targets", "check", "nope"), ("run", "hello", "--target", "nope")):
+        code, out = run_cli(capsys, *argv)
+        assert code == 1 and out["code"] == "unknown-target", (argv, out)
+        assert "nope" in out["reason"] and "local (implicit)" in out["reason"] and "t" in out["reason"]

@@ -19,7 +19,7 @@ acadus-exp runs --active                             # runs that are queued or r
 
 The target is `--target`, else the producer's `target:`, else `default:` in the
 [configuration](configuration.md), else an implicit target named `local`: host `local`,
-scheduler `direct`, environment `bare` with `python3`. A `python` producer with
+scheduler `direct`, environment `bare` with `python3`. The name `local` works in `--target`, `targets show`, and `targets check` without configuration, and `targets list` shows it as implicit; a target that the configuration calls `local` replaces it. A `python` producer with
 `interpreter: project` uses the interpreter the environment reports: the configured one for `bare`,
 `<path>/bin/python` for `venv`, and `python` inside `uv run` for `uv`. An explicit `interpreter` in
 the manifest bypasses that choice, and the recorded environment identity still describes the environment.

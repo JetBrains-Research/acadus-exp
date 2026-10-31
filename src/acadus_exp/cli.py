@@ -172,6 +172,12 @@ def cmd_targets_list(args) -> dict:
             item["summary"] = {"host": t.host.ssh or t.host.kind, "scheduler": t.scheduler.kind, "env": t.env.kind}
         targets.append(item)
         say(f"{name:<16} {'ok' if entry.valid else 'invalid'}" + (f"  {item['summary']}" if "summary" in item else ""))
+    if cfg.is_implicit(compute.IMPLICIT_TARGET.name):
+        t = compute.IMPLICIT_TARGET
+        item = {"name": t.name, "valid": True, "default": cfg.default == t.name, "implicit": True, "layers": {}, "problems": [],
+                "summary": {"host": t.host.kind, "scheduler": t.scheduler.kind, "env": t.env.kind}}
+        targets.append(item)
+        say(f"{t.name:<16} ok  {item['summary']}  (implicit)")
     return {
         "status": "success",
         "default": cfg.default,
@@ -185,11 +191,13 @@ def cmd_targets_list(args) -> dict:
 def cmd_targets_show(args) -> dict:
     cfg = _config(args)
     name = args.name or cfg.default
-    if name is None:
-        raise ExpError("name a target, or set 'default' in the configuration")
-    entry = cfg.targets.get(name)
+    if name is None and not cfg.targets:
+        name = compute.IMPLICIT_TARGET.name
+    elif name is None:
+        raise ExpError(f"name a target or set 'default' in the configuration (defined: {cfg.defined()})", code="unknown-target")
+    entry = cfg.entry(name)
     if entry is None:
-        raise ExpError(f"no target named '{name}' (defined: {', '.join(cfg.targets) or 'none'})")
+        raise ExpError(f"no target named '{name}' (defined: {cfg.defined()}); name one of these, or add '{name}' under `targets:` in .acadus/compute.yaml", code="unknown-target")
     problems = [p.to_dict() for p in entry.problems]
     if entry.target is None:
         say(f"target {name} is invalid")
@@ -505,14 +513,12 @@ def cmd_targets_check(args) -> dict:
     cfg = compute.load_config(root, kinds=_kinds(reg))
     name = args.name or cfg.default
     if name is None and not cfg.targets:
-        name = runs.IMPLICIT_TARGET.name
-        entry = compute.TargetEntry(name, runs.IMPLICIT_TARGET, [], {})
+        name = compute.IMPLICIT_TARGET.name
     elif name is None:
-        raise ExpError(f"name a target or set 'default' in the configuration (defined: {', '.join(cfg.targets)})", code="unknown-target")
-    else:
-        entry = cfg.targets.get(name)
-        if entry is None:
-            raise ExpError(f"no target named '{name}' (defined: {', '.join(cfg.targets) or 'none'})", code="unknown-target")
+        raise ExpError(f"name a target or set 'default' in the configuration (defined: {cfg.defined()})", code="unknown-target")
+    entry = cfg.entry(name)
+    if entry is None:
+        raise ExpError(f"no target named '{name}' (defined: {cfg.defined()}); name one of these, or add '{name}' under `targets:` in .acadus/compute.yaml", code="unknown-target")
     results = checks.check_target(root, entry, reg)
     for c in results:
         say(f"{c['status']:<8} {c['check']:<17} {c['message']}")

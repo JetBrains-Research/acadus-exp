@@ -824,6 +824,11 @@ class TargetEntry:
         return self.target is not None
 
 
+IMPLICIT_TARGET = Target("local", HostSpec("local"), SchedulerSpec("direct"), EnvSpec("bare"), None, "shared")
+"""The target named `local` that exists without configuration: host local, scheduler direct, environment bare with
+`python3`, and the project folder as the code directory. A configuration that defines its own `local` replaces it."""
+
+
 @dataclass
 class ComputeConfig:
     layers: list[Layer]
@@ -832,6 +837,23 @@ class ComputeConfig:
     targets: dict[str, TargetEntry]
     default: str | None
     problems: list[Problem]  # layer, top-level, and `default` problems
+
+    def entry(self, name: str) -> TargetEntry | None:
+        """The configured target `name`, else the implicit `local` target for the name `local`, else None."""
+        found = self.targets.get(name)
+        if found is None and name == IMPLICIT_TARGET.name:
+            return TargetEntry(name, IMPLICIT_TARGET, [], {})
+        return found
+
+    def is_implicit(self, name: str) -> bool:
+        return name == IMPLICIT_TARGET.name and name not in self.targets
+
+    def defined(self) -> str:
+        """The target names for an error message, the implicit `local` included."""
+        names = list(self.targets)
+        if IMPLICIT_TARGET.name not in self.targets:
+            names.append(f"{IMPLICIT_TARGET.name} (implicit)")
+        return ", ".join(names)
 
     def all_problems(self) -> list[Problem]:
         out = list(self.problems)

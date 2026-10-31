@@ -138,6 +138,11 @@ the three `layers` with their paths and whether they exist, `problems` that belo
 target, and the counts `errors` and `warnings`. It works outside a project, with the user
 layer only.
 
+The list ends with the implicit target `local` (host `local`, scheduler `direct`, environment
+`bare`), marked `"implicit": true`, unless the configuration defines a target named `local`,
+which replaces it. `show`, `check`, and `run --target` accept the name `local` with no
+configuration at all.
+
 ## targets show
 
 ```sh
@@ -145,8 +150,9 @@ acadus-exp targets show [NAME]
 ```
 
 Prints the resolved target (`target`), the layer of each key (`layers`), and its warnings
-(`problems`). Without `NAME` it uses `default`. An invalid target gives `failure` with its
-problems. The resolved target holds the names of `env_vars` and never their values. See
+(`problems`). Without `NAME` it uses `default`, and with no targets configured, the implicit
+`local`. An unknown name gives `failure` with `code` `unknown-target` and the names that exist.
+An invalid target gives `failure` with its problems. The resolved target holds the names of `env_vars` and never their values. See
 [Compute configuration](configuration.md).
 
 ## run

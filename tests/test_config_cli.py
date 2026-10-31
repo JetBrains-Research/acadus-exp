@@ -114,13 +114,15 @@ def test_targets_list_and_show(project, capsys, tmp_path):
 
 
 def test_targets_show_without_a_default_asks_for_a_name(project, capsys):
+    write(project, "compute.yaml", "targets:\n  a: {host: local, scheduler: direct, env: bare}\n")
     code, out = run(capsys, "-q", "targets", "show")
-    assert code == 1 and "name a target" in out["reason"]
+    assert code == 1 and "name a target" in out["reason"] and out["code"] == "unknown-target"
+    assert "a, local (implicit)" in out["reason"]
 
 
 def test_targets_list_without_any_configuration(project, capsys):
     code, out = run(capsys, "-q", "targets", "list")
-    assert code == 0 and out["targets"] == [] and out["default"] is None
+    assert code == 0 and [t["name"] for t in out["targets"]] == ["local"] and out["targets"][0]["implicit"] is True and out["default"] is None
 
 
 def test_doctor_reports_registry_and_problems(project, capsys, monkeypatch):
