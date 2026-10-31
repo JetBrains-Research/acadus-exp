@@ -53,7 +53,7 @@ jobs:
           podman pull -q docker.io/library/python:3.12-slim && podman pull -q docker.io/library/alpine:3.20
       - run: .venv/bin/pytest -n0 -m "docker or podman" -v
   conda:
-    # The conda that ubuntu-latest ships ($CONDA); the test creates a small environment from conda-forge.
+    # micromamba from setup-micromamba (ubuntu-latest has no conda); the test creates a small environment from conda-forge.
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -66,5 +66,8 @@ jobs:
           enable-cache: true
           cache-dependency-glob: uv.lock
       - run: uv pip install -e ".[dev,mcp]"
-      - run: echo "ACADUS_TEST_CONDA_EXE=$CONDA/bin/conda" >> "$GITHUB_ENV"
+      - uses: mamba-org/setup-micromamba@v2
+        with:
+          init-shell: none
+      - run: echo "ACADUS_TEST_CONDA_EXE=$(command -v micromamba)" >> "$GITHUB_ENV"
       - run: .venv/bin/pytest -n0 -m conda -v
