@@ -1,0 +1,43 @@
+{
+  "name": "glob-dedupe",
+  "description": "A file that an explicit input and a glob both name is hashed once.",
+  "files": {
+    "scripts/train.py": {
+      "text": "print('train')\n"
+    },
+    "data/a.csv": {
+      "text": "1"
+    },
+    "data/b.csv": {
+      "text": "2"
+    }
+  },
+  "dirs": [],
+  "producer": {
+    "inputs": [
+      "data/a.csv",
+      "data/*.csv"
+    ],
+    "artifacts": [],
+    "args": [],
+    "env": {},
+    "id": "train",
+    "script": "scripts/train.py"
+  },
+  "environment_identity": {
+    "kind": "bare",
+    "identity": "python=3.12.4"
+  },
+  "legacy_env_signature": "interpreter:/usr/bin/python3;version:Python 3.12.4",
+  "expect": {
+    "input_paths": [
+      "data/a.csv",
+      "data/b.csv",
+      "scripts/train.py"
+    ],
+    "inputs_hash": "sha256:925328821a83acef5cf848cf7dcf686260bf18daebc898aadb74204d99cdd298",
+    "inputs_hash_v1": "sha256:84a1dd2113728ee2804e790989f1bcb59191c5ec049b352a3f10317d131d2f9e",
+    "outputs_hash": {},
+    "formatted_values": {}
+  }
+}

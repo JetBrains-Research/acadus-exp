@@ -1,0 +1,57 @@
+{
+  "name": "basic",
+  "description": "A script, two explicit inputs, args that are not files, and env vars.",
+  "files": {
+    "scripts/train.py": {
+      "text": "print('train')\n"
+    },
+    "data/raw.csv": {
+      "text": "a,b\n1,2\n"
+    },
+    "config.yaml": {
+      "text": "lr: 0.1\n"
+    }
+  },
+  "dirs": [],
+  "producer": {
+    "inputs": [
+      "data/raw.csv",
+      "config.yaml"
+    ],
+    "artifacts": [
+      {
+        "id": "fig",
+        "kind": "figure",
+        "path": "out/fig.png"
+      }
+    ],
+    "args": [
+      "--epochs",
+      "3"
+    ],
+    "env": {
+      "SEED": "7",
+      "MODE": "fast"
+    },
+    "id": "train",
+    "script": "scripts/train.py"
+  },
+  "environment_identity": {
+    "kind": "bare",
+    "identity": "python=3.12.4"
+  },
+  "legacy_env_signature": "interpreter:/usr/bin/python3;version:Python 3.12.4",
+  "expect": {
+    "input_paths": [
+      "config.yaml",
+      "data/raw.csv",
+      "scripts/train.py"
+    ],
+    "inputs_hash": "sha256:2f861b1ea868a2dacfa8d18d99d4880f7506f9798606a8da9f03eef376110580",
+    "inputs_hash_v1": "sha256:82309d36c92e03cfecff88d82f8c91dbc013c92f84705b7fe91125202889f7cd",
+    "outputs_hash": {
+      "fig": null
+    },
+    "formatted_values": {}
+  }
+}

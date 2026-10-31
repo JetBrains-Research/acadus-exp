@@ -1,0 +1,110 @@
+{
+  "name": "v1-record",
+  "description": "A v1 record exports as acadus-run/2 with fingerprintVersion 1 and runner built-in.",
+  "project": "demo",
+  "file_id": null,
+  "record": {
+    "producer_id": "train",
+    "script": "scripts/train.py",
+    "inputs": [
+      "data/raw.csv"
+    ],
+    "artifacts": [
+      {
+        "id": "fig",
+        "kind": "figure",
+        "path": "out/fig.png"
+      },
+      {
+        "id": "acc",
+        "kind": "value",
+        "path": "res/m.json",
+        "selector": "$.acc",
+        "format": ".1%"
+      }
+    ],
+    "exit_code": 0,
+    "env_signature": null,
+    "timestamp": "2026-10-30T09:15:00.123Z",
+    "duration_ms": 4200,
+    "stdout_file": "train-2026-10-30T09-15-00-123.out",
+    "stderr_file": null,
+    "timed_out": false,
+    "cancelled": false,
+    "run_id": "train-2026-10-30T09-15-00-123",
+    "inputs_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+    "outputs_hash": {
+      "fig": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+      "acc": "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+    },
+    "produced_at_commit": "0123456789abcdef0123456789abcdef01234567",
+    "produced_at": "2026-10-30T09:15:04.400Z",
+    "produced_dirty": false,
+    "in_git": true,
+    "repo_root": null,
+    "tests": [
+      {
+        "kb": null,
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 2
+      }
+    ]
+  },
+  "expect": {
+    "export": {
+      "format": "acadus-run/2",
+      "project": "demo",
+      "producer": {
+        "id": "train",
+        "script": "scripts/train.py",
+        "inputs": [
+          "data/raw.csv"
+        ],
+        "artifacts": [
+          {
+            "id": "fig",
+            "kind": "figure",
+            "path": "out/fig.png"
+          },
+          {
+            "id": "acc",
+            "kind": "value",
+            "path": "res/m.json",
+            "selector": "$.acc",
+            "format": ".1%"
+          }
+        ]
+      },
+      "run": {
+        "run_id": "train-2026-10-30T09-15-00-123",
+        "exit_code": 0,
+        "timestamp": "2026-10-30T09:15:00.123Z",
+        "duration_ms": 4200,
+        "timed_out": false,
+        "cancelled": false,
+        "in_git": true,
+        "runner": "built-in",
+        "state": "finished"
+      },
+      "fingerprint": {
+        "producerId": "train",
+        "inputsHash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "outputsHash": {
+          "fig": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+          "acc": "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+        },
+        "producedAtCommit": "0123456789abcdef0123456789abcdef01234567",
+        "producedAtIso": "2026-10-30T09:15:04.400Z",
+        "producedDirty": false,
+        "fingerprintVersion": 1
+      },
+      "tests": [
+        {
+          "kb": null,
+          "idea": "idea-trust-calibration-probe-k3x5q2",
+          "version": 2
+        }
+      ]
+    }
+  }
+}

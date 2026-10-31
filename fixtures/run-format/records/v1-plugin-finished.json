@@ -1,0 +1,111 @@
+{
+  "name": "v1-plugin-finished",
+  "description": "A record the plugin wrote in v1.",
+  "file_id": "train-2026-10-30T09-15-00-123",
+  "input": {
+    "producer_id": "train",
+    "script": "scripts/train.py",
+    "inputs": [
+      "data/raw.csv"
+    ],
+    "artifacts": [
+      {
+        "id": "fig",
+        "kind": "figure",
+        "path": "out/fig.png"
+      },
+      {
+        "id": "acc",
+        "kind": "value",
+        "path": "res/m.json",
+        "selector": "$.acc",
+        "format": ".1%"
+      }
+    ],
+    "exit_code": 0,
+    "env_signature": null,
+    "timestamp": "2026-10-30T09:15:00.123Z",
+    "duration_ms": 4200,
+    "stdout_file": "train-2026-10-30T09-15-00-123.out",
+    "stderr_file": null,
+    "timed_out": false,
+    "cancelled": false,
+    "run_id": "train-2026-10-30T09-15-00-123",
+    "inputs_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+    "outputs_hash": {
+      "fig": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+      "acc": "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+    },
+    "produced_at_commit": "0123456789abcdef0123456789abcdef01234567",
+    "produced_at": "2026-10-30T09:15:04.400Z",
+    "produced_dirty": false,
+    "in_git": true,
+    "repo_root": null,
+    "tests": [
+      {
+        "kb": null,
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 2
+      }
+    ]
+  },
+  "expect": {
+    "loaded": {
+      "schema_version": 2,
+      "run_id": "train-2026-10-30T09-15-00-123",
+      "producer_id": "train",
+      "runner": "built-in",
+      "state": "finished",
+      "state_history": [
+        {
+          "state": "finished",
+          "at": "2026-10-30T09:15:04.323Z"
+        }
+      ],
+      "timestamp": "2026-10-30T09:15:00.123Z",
+      "script": "scripts/train.py",
+      "inputs": [
+        "data/raw.csv"
+      ],
+      "artifacts": [
+        {
+          "id": "fig",
+          "kind": "figure",
+          "path": "out/fig.png"
+        },
+        {
+          "id": "acc",
+          "kind": "value",
+          "path": "res/m.json",
+          "selector": "$.acc",
+          "format": ".1%"
+        }
+      ],
+      "exit_code": 0,
+      "duration_ms": 4200,
+      "stdout_file": "train-2026-10-30T09-15-00-123.out",
+      "timed_out": false,
+      "cancelled": false,
+      "inputs_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      "outputs_hash": {
+        "fig": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+        "acc": "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+      },
+      "produced_at_commit": "0123456789abcdef0123456789abcdef01234567",
+      "produced_at": "2026-10-30T09:15:04.400Z",
+      "produced_dirty": false,
+      "in_git": true,
+      "tests": [
+        {
+          "kb": null,
+          "idea": "idea-trust-calibration-probe-k3x5q2",
+          "version": 2
+        }
+      ],
+      "fingerprint_version": 1,
+      "started_at": "2026-10-30T09:15:00.123Z",
+      "ended_at": "2026-10-30T09:15:04.323Z"
+    },
+    "read_version": 1
+  }
+}

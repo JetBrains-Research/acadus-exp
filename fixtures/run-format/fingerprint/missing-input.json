@@ -1,0 +1,45 @@
+{
+  "name": "missing-input",
+  "description": "A declared input, and a script, that do not exist are skipped; the output that does not exist has no hash.",
+  "files": {
+    "data/here.csv": {
+      "text": "1"
+    }
+  },
+  "dirs": [],
+  "producer": {
+    "inputs": [
+      "data/here.csv",
+      "data/gone.csv"
+    ],
+    "artifacts": [
+      {
+        "id": "fig",
+        "kind": "figure",
+        "path": "out/fig.png"
+      }
+    ],
+    "args": [],
+    "env": {},
+    "id": "train",
+    "script": "scripts/train.py"
+  },
+  "environment_identity": {
+    "kind": "bare",
+    "identity": "python=3.12.4"
+  },
+  "legacy_env_signature": "interpreter:/usr/bin/python3;version:Python 3.12.4",
+  "expect": {
+    "input_paths": [
+      "data/gone.csv",
+      "data/here.csv",
+      "scripts/train.py"
+    ],
+    "inputs_hash": "sha256:b8e263d290c7cd1231fccc822b45a21156863fb1e8b903cdd712c376571c9eb0",
+    "inputs_hash_v1": "sha256:1478bd9053819120525a492c4ff2b79ac171a0aa47c8fa77b6e8bc0e09f397f0",
+    "outputs_hash": {
+      "fig": null
+    },
+    "formatted_values": {}
+  }
+}

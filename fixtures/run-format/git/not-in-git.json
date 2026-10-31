@@ -1,0 +1,30 @@
+{
+  "name": "not-in-git",
+  "description": "No repository: in_git is false and nothing is dirty.",
+  "files": {
+    "scripts/train.py": {
+      "text": "print(1)\n"
+    },
+    "data/in.csv": {
+      "text": "a\n1\n"
+    },
+    "notes.txt": {
+      "text": "hello\n"
+    }
+  },
+  "git": {
+    "init": false,
+    "commit": [],
+    "then_files": {}
+  },
+  "script": "scripts/train.py",
+  "own_files": [
+    "data/in.csv"
+  ],
+  "expect": {
+    "in_git": false,
+    "has_commit": false,
+    "dirty": false,
+    "patch_hash": null
+  }
+}

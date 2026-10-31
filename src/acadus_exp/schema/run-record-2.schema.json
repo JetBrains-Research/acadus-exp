@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "run-record-2.schema.json",
+  "title": "Run record, version 2",
+  "description": "One JSON file per run in .acadus/runs/, written by acadus-exp and by the Acadus plugin's built-in runner. Keys the format does not name are allowed and ignored. A record without schema_version is version 1; see docs/run-format.md for how it is read.",
+  "type": "object",
+  "required": ["schema_version", "run_id", "producer_id", "runner", "state", "state_history", "timestamp"],
+  "properties": {
+    "schema_version": { "const": 2 },
+    "run_id": { "type": "string", "minLength": 1 },
+    "producer_id": { "type": "string", "minLength": 1 },
+    "runner": { "enum": ["acadus-exp", "built-in"] },
+    "state": { "$ref": "#/$defs/state" },
+    "state_history": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["state", "at"],
+        "properties": { "state": { "$ref": "#/$defs/state" }, "at": { "type": "string", "minLength": 1 } }
+      }
+    },
+    "timestamp": { "type": ["string", "null"] },
+    "script": { "type": ["string", "null"] },
+    "inputs": { "type": "array", "items": { "type": "string" } },
+    "artifacts": { "type": "array", "items": { "$ref": "#/$defs/artifact" } },
+    "exit_code": { "type": "integer" },
+    "env_signature": {
+      "type": ["object", "null"],
+      "properties": {
+        "python_version": { "type": ["string", "null"] },
+        "interpreter_path": { "type": ["string", "null"] },
+        "deps_hash": { "type": ["string", "null"] }
+      }
+    },
+    "duration_ms": { "type": ["integer", "null"], "minimum": 0 },
+    "stdout_file": { "type": ["string", "null"] },
+    "stderr_file": { "type": ["string", "null"] },
+    "timed_out": { "type": "boolean" },
+    "cancelled": { "type": "boolean" },
+    "inputs_hash": { "type": ["string", "null"], "pattern": "^sha256:[0-9a-f]{64}$" },
+    "outputs_hash": { "type": "object", "additionalProperties": { "$ref": "#/$defs/hash" } },
+    "produced_at_commit": { "type": ["string", "null"], "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$" },
+    "produced_at": { "type": ["string", "null"] },
+    "produced_dirty": { "type": "boolean" },
+    "in_git": { "type": "boolean" },
+    "repo_root": { "type": ["string", "null"] },
+    "tests": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["idea", "version"],
+        "properties": {
+          "kb": { "type": ["string", "null"] },
+          "idea": { "type": "string" },
+          "version": { "type": "integer", "minimum": 1 }
+        }
+      }
+    },
+    "fingerprint_version": { "enum": [1, 2] },
+    "target": {
+      "type": ["object", "null"],
+      "properties": {
+        "name": { "type": "string" },
+        "host": { "$ref": "#/$defs/part" },
+        "scheduler": { "$ref": "#/$defs/part" },
+        "environment": { "$ref": "#/$defs/part" }
+      }
+    },
+    "job_id": { "type": ["string", "null"] },
+    "command": { "type": ["array", "null"], "items": { "type": "string" } },
+    "cwd": { "type": ["string", "null"] },
+    "host_name": { "type": ["string", "null"] },
+    "params": { "type": ["object", "null"] },
+    "seed": { "type": ["integer", "null"] },
+    "experiment_id": { "type": ["string", "null"] },
+    "environment_identity": {
+      "type": ["object", "null"],
+      "required": ["kind", "identity"],
+      "properties": {
+        "kind": { "enum": ["bare", "venv", "uv", "conda", "modules", "docker", "podman", "apptainer"] },
+        "identity": { "type": "string", "minLength": 1 },
+        "details": { "type": "object" }
+      }
+    },
+    "stdout_hash": { "anyOf": [{ "$ref": "#/$defs/hash" }, { "type": "null" }] },
+    "stderr_hash": { "anyOf": [{ "$ref": "#/$defs/hash" }, { "type": "null" }] },
+    "patch_hash": { "anyOf": [{ "$ref": "#/$defs/hash" }, { "type": "null" }] },
+    "started_at": { "type": ["string", "null"] },
+    "ended_at": { "type": ["string", "null"] }
+  },
+  "$defs": {
+    "state": { "enum": ["queued", "running", "finished", "failed", "cancelled", "lost"] },
+    "hash": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+    "part": {
+      "type": "object",
+      "required": ["kind"],
+      "properties": { "kind": { "type": "string", "minLength": 1 } }
+    },
+    "artifact": {
+      "type": "object",
+      "required": ["id", "kind", "path"],
+      "properties": {
+        "id": { "type": "string" },
+        "kind": { "enum": ["figure", "value"] },
+        "path": { "type": "string" },
+        "selector": { "type": ["string", "null"] },
+        "format": { "type": ["string", "null"] }
+      }
+    }
+  }
+}

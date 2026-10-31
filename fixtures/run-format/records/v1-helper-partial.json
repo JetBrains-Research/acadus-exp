@@ -1,0 +1,56 @@
+{
+  "name": "v1-helper-partial",
+  "description": "What the old Python helper wrote: no run id, no fingerprint, an interpreter path.",
+  "file_id": "train-2026-10-30T09-15-00",
+  "input": {
+    "producer_id": "train",
+    "script": "scripts/train.py",
+    "inputs": [],
+    "artifacts": [],
+    "exit_code": 0,
+    "env_signature": {
+      "python_version": "3.12.4",
+      "interpreter_path": "/usr/bin/python3",
+      "deps_hash": "0123456789abcdef"
+    },
+    "timestamp": "2026-10-30T09:15:00"
+  },
+  "expect": {
+    "loaded": {
+      "schema_version": 2,
+      "run_id": "train-2026-10-30T09-15-00",
+      "producer_id": "train",
+      "runner": "built-in",
+      "state": "finished",
+      "state_history": [
+        {
+          "state": "finished",
+          "at": "2026-10-30T09:15:00"
+        }
+      ],
+      "timestamp": "2026-10-30T09:15:00",
+      "script": "scripts/train.py",
+      "inputs": [],
+      "artifacts": [],
+      "exit_code": 0,
+      "env_signature": {
+        "python_version": "3.12.4",
+        "interpreter_path": "/usr/bin/python3",
+        "deps_hash": "0123456789abcdef"
+      },
+      "timed_out": false,
+      "cancelled": false,
+      "outputs_hash": {},
+      "produced_dirty": false,
+      "in_git": true,
+      "tests": [],
+      "fingerprint_version": 1,
+      "environment_identity": {
+        "kind": "bare",
+        "identity": "deps=0123456789abcdef;python=3.12.4"
+      },
+      "started_at": "2026-10-30T09:15:00"
+    },
+    "read_version": 1
+  }
+}

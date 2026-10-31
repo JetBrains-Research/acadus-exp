@@ -14,6 +14,7 @@ keywords = ["research", "experiments", "provenance", "slurm", "reproducibility"]
 
 dependencies = [
   "PyYAML>=6.0",
+  "jsonschema>=4.21",
 ]
 
 [project.urls]
@@ -41,7 +42,7 @@ acadus-exp = "acadus_exp.cli:main"
 packages = ["src/acadus_exp", "src/acadus"]
 
 [tool.hatch.build.targets.sdist]
-include = ["src", "tests", "docs", "README.md", "LICENSE", "CHANGELOG.md"]
+include = ["src", "tests", "fixtures", "docs", "README.md", "LICENSE", "CHANGELOG.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

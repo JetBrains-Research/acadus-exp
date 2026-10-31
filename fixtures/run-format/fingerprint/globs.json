@@ -1,0 +1,91 @@
+{
+  "name": "globs",
+  "description": "Globs match by java.nio syntax; * stays in a folder, ** crosses folders, braces and classes work; ignored names are skipped.",
+  "files": {
+    "scripts/train.py": {
+      "text": "print('train')\n"
+    },
+    "data/a.csv": {
+      "text": "1"
+    },
+    "data/b.csv": {
+      "text": "2"
+    },
+    "data/deep/c.csv": {
+      "text": "3"
+    },
+    "data/deep/more/d.json": {
+      "text": "{}"
+    },
+    "data/e.txt": {
+      "text": "no"
+    },
+    "x/f.dat": {
+      "text": "f"
+    },
+    "y/g.dat": {
+      "text": "g"
+    },
+    "z/h.dat": {
+      "text": "h"
+    },
+    ".git/ignored.csv": {
+      "text": "git"
+    },
+    "data/__pycache__/m.csv": {
+      "text": "py"
+    },
+    "data/note.pyc": {
+      "text": "pyc"
+    },
+    "data/.DS_Store": {
+      "text": "ds"
+    },
+    "files/a1.txt": {
+      "text": "a1"
+    },
+    "files/b2.txt": {
+      "text": "b2"
+    },
+    "files/ab.txt": {
+      "text": "ab"
+    }
+  },
+  "dirs": [],
+  "producer": {
+    "inputs": [
+      "data/*.csv",
+      "data/**/*.json",
+      "{x,y}/*.dat",
+      "files/[ab]?.txt",
+      "scripts/train.py"
+    ],
+    "artifacts": [],
+    "args": [],
+    "env": {},
+    "id": "train",
+    "script": "scripts/train.py"
+  },
+  "environment_identity": {
+    "kind": "bare",
+    "identity": "python=3.12.4"
+  },
+  "legacy_env_signature": "interpreter:/usr/bin/python3;version:Python 3.12.4",
+  "expect": {
+    "input_paths": [
+      "data/a.csv",
+      "data/b.csv",
+      "data/deep/more/d.json",
+      "files/a1.txt",
+      "files/ab.txt",
+      "files/b2.txt",
+      "scripts/train.py",
+      "x/f.dat",
+      "y/g.dat"
+    ],
+    "inputs_hash": "sha256:de4cde89698fbac0d80d45f7d590442026838f376a27384abfd82cd019b558db",
+    "inputs_hash_v1": "sha256:8fd92703987fe535ff44d95f790d7522750df1d566d23f8a9afbc7da833f5471",
+    "outputs_hash": {},
+    "formatted_values": {}
+  }
+}

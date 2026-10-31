@@ -1,0 +1,35 @@
+{
+  "name": "env-uv-lock",
+  "description": "A uv environment: interpreter version and lockfile hash.",
+  "files": {
+    "scripts/train.py": {
+      "text": "print('train')\n"
+    }
+  },
+  "dirs": [],
+  "producer": {
+    "inputs": [],
+    "artifacts": [],
+    "args": [],
+    "env": {},
+    "id": "train",
+    "script": "scripts/train.py"
+  },
+  "environment_identity": {
+    "kind": "uv",
+    "identity": "lock=sha256:cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd;python=3.12.4",
+    "details": {
+      "python": "/home/u/.venv/bin/python"
+    }
+  },
+  "legacy_env_signature": "interpreter:/usr/bin/python3;version:Python 3.12.4",
+  "expect": {
+    "input_paths": [
+      "scripts/train.py"
+    ],
+    "inputs_hash": "sha256:9a7f192586e2003d4c8f6605aee96e3e416fd3e622bdbda6574c5c4248328e2b",
+    "inputs_hash_v1": "sha256:d68874b79cc8e960f9d6b0faba23989e0ec5812f83a9be3047839dc7b6dd38e5",
+    "outputs_hash": {},
+    "formatted_values": {}
+  }
+}

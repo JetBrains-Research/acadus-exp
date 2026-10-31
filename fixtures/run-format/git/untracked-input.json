@@ -1,0 +1,33 @@
+{
+  "name": "untracked-input",
+  "description": "An untracked own input makes the tree dirty; its hash is part of the patch hash.",
+  "files": {
+    "scripts/train.py": {
+      "text": "print(1)\n"
+    },
+    "data/in.csv": {
+      "text": "a\n1\n"
+    },
+    "notes.txt": {
+      "text": "hello\n"
+    }
+  },
+  "git": {
+    "init": true,
+    "commit": [
+      "scripts/train.py",
+      "notes.txt"
+    ],
+    "then_files": {}
+  },
+  "script": "scripts/train.py",
+  "own_files": [
+    "data/in.csv"
+  ],
+  "expect": {
+    "in_git": true,
+    "has_commit": true,
+    "dirty": true,
+    "patch_hash": "sha256:d194a85f8cf9f5550dc16ed94751a1a6a2aa93e242b3af44418ae1b0ac820666"
+  }
+}

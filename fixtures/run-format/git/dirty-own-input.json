@@ -1,0 +1,38 @@
+{
+  "name": "dirty-own-input",
+  "description": "A tracked input is modified.",
+  "files": {
+    "scripts/train.py": {
+      "text": "print(1)\n"
+    },
+    "data/in.csv": {
+      "text": "a\n1\n"
+    },
+    "notes.txt": {
+      "text": "hello\n"
+    }
+  },
+  "git": {
+    "init": true,
+    "commit": [
+      "scripts/train.py",
+      "data/in.csv",
+      "notes.txt"
+    ],
+    "then_files": {
+      "data/in.csv": {
+        "text": "a\n2\n"
+      }
+    }
+  },
+  "script": "scripts/train.py",
+  "own_files": [
+    "data/in.csv"
+  ],
+  "expect": {
+    "in_git": true,
+    "has_commit": true,
+    "dirty": true,
+    "patch_hash": "sha256:e19dccd43ae08814b7c2bd7b7a6251fc57ecd76c3b14f814782a6bc4817997b2"
+  }
+}

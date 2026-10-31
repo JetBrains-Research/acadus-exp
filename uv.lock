@@ -11,6 +11,7 @@ name = "acadus-exp"
 version = "0.1.0.dev0"
 source = { editable = "." }
 dependencies = [
+    { name = "jsonschema" },
     { name = "pyyaml" },
 ]
 
@@ -27,6 +28,7 @@ mcp = [
 
 [package.metadata]
 requires-dist = [
+    { name = "jsonschema", specifier = ">=4.21" },
     { name = "markdown", marker = "extra == 'dev'", specifier = ">=3.5" },
     { name = "mcp", marker = "extra == 'mcp'", specifier = ">=2.2,<3" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8" },

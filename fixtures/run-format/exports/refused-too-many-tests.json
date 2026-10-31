@@ -1,0 +1,511 @@
+{
+  "name": "refused-too-many-tests",
+  "description": "More than 100 tests entries.",
+  "project": "demo",
+  "file_id": null,
+  "record": {
+    "schema_version": 2,
+    "run_id": "train-2026-10-31T10-00-00-001",
+    "producer_id": "train",
+    "runner": "acadus-exp",
+    "state": "finished",
+    "state_history": [
+      {
+        "state": "queued",
+        "at": "2026-10-31T10:00:00.001Z"
+      },
+      {
+        "state": "running",
+        "at": "2026-10-31T10:00:01.000Z"
+      },
+      {
+        "state": "finished",
+        "at": "2026-10-31T10:00:09.500Z"
+      }
+    ],
+    "timestamp": "2026-10-31T10:00:00.001Z",
+    "script": "scripts/train.py",
+    "inputs": [
+      "data/raw.csv"
+    ],
+    "artifacts": [
+      {
+        "id": "fig",
+        "kind": "figure",
+        "path": "out/fig.png"
+      },
+      {
+        "id": "acc",
+        "kind": "value",
+        "path": "res/m.json",
+        "selector": "$.acc",
+        "format": ".1%"
+      }
+    ],
+    "exit_code": 0,
+    "duration_ms": 8500,
+    "stdout_file": "train-2026-10-31T10-00-00-001.out",
+    "timed_out": false,
+    "cancelled": false,
+    "inputs_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "outputs_hash": {
+      "fig": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "acc": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+    },
+    "produced_at_commit": "0123456789abcdef0123456789abcdef01234567",
+    "produced_at": "2026-10-31T10:00:09.700Z",
+    "produced_dirty": false,
+    "in_git": true,
+    "tests": [
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 1
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 2
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 3
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 4
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 5
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 6
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 7
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 8
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 9
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 10
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 11
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 12
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 13
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 14
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 15
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 16
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 17
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 18
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 19
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 20
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 21
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 22
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 23
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 24
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 25
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 26
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 27
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 28
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 29
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 30
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 31
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 32
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 33
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 34
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 35
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 36
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 37
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 38
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 39
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 40
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 41
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 42
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 43
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 44
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 45
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 46
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 47
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 48
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 49
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 50
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 51
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 52
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 53
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 54
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 55
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 56
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 57
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 58
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 59
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 60
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 61
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 62
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 63
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 64
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 65
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 66
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 67
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 68
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 69
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 70
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 71
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 72
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 73
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 74
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 75
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 76
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 77
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 78
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 79
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 80
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 81
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 82
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 83
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 84
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 85
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 86
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 87
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 88
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 89
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 90
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 91
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 92
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 93
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 94
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 95
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 96
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 97
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 98
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 99
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 100
+      },
+      {
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 101
+      }
+    ],
+    "fingerprint_version": 2,
+    "target": {
+      "name": "cluster",
+      "host": {
+        "kind": "ssh",
+        "alias": "delftblue"
+      },
+      "scheduler": {
+        "kind": "slurm",
+        "partition": "gpu-a100",
+        "time": "04:00:00"
+      },
+      "environment": {
+        "kind": "apptainer",
+        "image": "docker://ghcr.io/lab/train:2026-10"
+      }
+    },
+    "job_id": "8123456",
+    "command": [
+      "apptainer",
+      "exec",
+      "train.sif",
+      "python",
+      "scripts/train.py",
+      "--lr",
+      "0.1"
+    ],
+    "cwd": "/scratch/u/acadus/proj/train-2026-10-31T10-00-00-001",
+    "host_name": "login1.delftblue.example",
+    "params": {
+      "lr": 0.1
+    },
+    "seed": 7,
+    "experiment_id": "exp-lr-sweep",
+    "environment_identity": {
+      "kind": "apptainer",
+      "identity": "image=sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+    },
+    "stdout_hash": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    "stderr_hash": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    "started_at": "2026-10-31T10:00:01.000Z",
+    "ended_at": "2026-10-31T10:00:09.500Z"
+  },
+  "expect": {
+    "refused": "too-many-tests"
+  }
+}

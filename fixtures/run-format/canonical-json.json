@@ -1,0 +1,81 @@
+{
+  "description": "Canonical JSON (RFC 8785 subset) of params. `value` is JSON text; `canonical` is the exact output.",
+  "cases": [
+    {
+      "value": "{\"x\": 1}",
+      "canonical": "{\"x\":1}"
+    },
+    {
+      "value": "{\"b\": 1, \"a\": 2}",
+      "canonical": "{\"a\":2,\"b\":1}"
+    },
+    {
+      "value": "[1, 2, 3]",
+      "canonical": "[1,2,3]"
+    },
+    {
+      "value": "\"é\\u0001\\\"\\\\/\"",
+      "canonical": "\"é\\u0001\\\"\\\\/\""
+    },
+    {
+      "value": "0.1",
+      "canonical": "0.1"
+    },
+    {
+      "value": "1.0",
+      "canonical": "1"
+    },
+    {
+      "value": "-0.0",
+      "canonical": "0"
+    },
+    {
+      "value": "1e+21",
+      "canonical": "1e+21"
+    },
+    {
+      "value": "1e-07",
+      "canonical": "1e-7"
+    },
+    {
+      "value": "123456789.125",
+      "canonical": "123456789.125"
+    },
+    {
+      "value": "1e+300",
+      "canonical": "1e+300"
+    },
+    {
+      "value": "5e-324",
+      "canonical": "5e-324"
+    },
+    {
+      "value": "9007199254740991",
+      "canonical": "9007199254740991"
+    },
+    {
+      "value": "true",
+      "canonical": "true"
+    },
+    {
+      "value": "null",
+      "canonical": "null"
+    },
+    {
+      "value": "{\"z\": {\"b\": 1, \"a\": 2}, \"～\": 1, \"😀\": 2}",
+      "canonical": "{\"z\":{\"a\":2,\"b\":1},\"😀\":2,\"～\":1}"
+    },
+    {
+      "value": "[]",
+      "canonical": "[]"
+    },
+    {
+      "value": "{}",
+      "canonical": "{}"
+    },
+    {
+      "value": "{\"\": 0}",
+      "canonical": "{\"\":0}"
+    }
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "name": "args-naming-files",
+  "description": "An argument that does not start with - and names an existing file or folder is an input; a folder is skipped when hashing.",
+  "files": {
+    "scripts/train.py": {
+      "text": "print('train')\n"
+    },
+    "data/in.csv": {
+      "text": "1,2\n"
+    },
+    "data/keep.txt": {
+      "text": "k"
+    }
+  },
+  "dirs": [],
+  "producer": {
+    "inputs": [],
+    "artifacts": [],
+    "args": [
+      "--data",
+      "data/in.csv",
+      "-v",
+      "missing.txt",
+      "data",
+      "--out=data/in.csv"
+    ],
+    "env": {},
+    "id": "train",
+    "script": "scripts/train.py"
+  },
+  "environment_identity": {
+    "kind": "bare",
+    "identity": "python=3.12.4"
+  },
+  "legacy_env_signature": "interpreter:/usr/bin/python3;version:Python 3.12.4",
+  "expect": {
+    "input_paths": [
+      "data",
+      "data/in.csv",
+      "scripts/train.py"
+    ],
+    "inputs_hash": "sha256:2e5f096bfcc5f5b60a8e4e4e8c2fade64acb93438c73a3e34258d8ab7c95662d",
+    "inputs_hash_v1": "sha256:b4823692cf7438169572bf5f4b4c6a2382023a5150f212460f5d17d0e5fc69b3",
+    "outputs_hash": {},
+    "formatted_values": {}
+  }
+}

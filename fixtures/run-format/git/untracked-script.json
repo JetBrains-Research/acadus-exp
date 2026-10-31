@@ -1,0 +1,33 @@
+{
+  "name": "untracked-script",
+  "description": "The script was never added: the run used code no commit holds.",
+  "files": {
+    "scripts/train.py": {
+      "text": "print(1)\n"
+    },
+    "data/in.csv": {
+      "text": "a\n1\n"
+    },
+    "notes.txt": {
+      "text": "hello\n"
+    }
+  },
+  "git": {
+    "init": true,
+    "commit": [
+      "data/in.csv",
+      "notes.txt"
+    ],
+    "then_files": {}
+  },
+  "script": "scripts/train.py",
+  "own_files": [
+    "data/in.csv"
+  ],
+  "expect": {
+    "in_git": true,
+    "has_commit": true,
+    "dirty": false,
+    "patch_hash": null
+  }
+}

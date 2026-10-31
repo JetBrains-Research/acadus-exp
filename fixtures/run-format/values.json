@@ -1,0 +1,717 @@
+{
+  "description": "Selector and format cases for value artifacts. `expected` is the formatted value, null when no value is found.",
+  "cases": [
+    {
+      "name": "json-int",
+      "content": "{\"n\": 12}",
+      "selector": "$.n",
+      "format": null,
+      "extracted": "12",
+      "expected": "12"
+    },
+    {
+      "name": "json-float-literal",
+      "content": "{\"x\": 0.50}",
+      "selector": "$.x",
+      "format": null,
+      "extracted": "0.50",
+      "expected": "0.50"
+    },
+    {
+      "name": "json-exponent-literal",
+      "content": "{\"x\": 1E3}",
+      "selector": "$.x",
+      "format": null,
+      "extracted": "1E3",
+      "expected": "1E3"
+    },
+    {
+      "name": "json-string",
+      "content": "{\"s\": \"he said \\\"hi\\\"\"}",
+      "selector": "$.s",
+      "format": null,
+      "extracted": "he said \"hi\"",
+      "expected": "he said \"hi\""
+    },
+    {
+      "name": "json-bool",
+      "content": "{\"b\": true}",
+      "selector": "$.b",
+      "format": null,
+      "extracted": "true",
+      "expected": "true"
+    },
+    {
+      "name": "json-null",
+      "content": "{\"b\": null}",
+      "selector": "$.b",
+      "format": null,
+      "extracted": "null",
+      "expected": "null"
+    },
+    {
+      "name": "json-array-index",
+      "content": "{\"r\": [{\"v\": 3}, {\"v\": 4}]}",
+      "selector": "$.r[1].v",
+      "format": null,
+      "extracted": "4",
+      "expected": "4"
+    },
+    {
+      "name": "json-array-whole",
+      "content": "{\"r\": [1, 2.0, \"a\"]}",
+      "selector": "$.r",
+      "format": null,
+      "extracted": "[1,2.0,\"a\"]",
+      "expected": "[1,2.0,\"a\"]"
+    },
+    {
+      "name": "json-object-whole",
+      "content": "{\"r\": {\"b\": 1, \"a\": [true, null, \"x\\ny\"]}}",
+      "selector": "$.r",
+      "format": null,
+      "extracted": "{\"b\":1,\"a\":[true,null,\"x\\ny\"]}",
+      "expected": "{\"b\":1,\"a\":[true,null,\"x\\ny\"]}"
+    },
+    {
+      "name": "json-root",
+      "content": "[1,2]",
+      "selector": "$",
+      "format": null,
+      "extracted": "[1,2]",
+      "expected": "[1,2]"
+    },
+    {
+      "name": "json-prefix",
+      "content": "{\"a\": {\"b\": 5}}",
+      "selector": "json:.a.b",
+      "format": null,
+      "extracted": "5",
+      "expected": "5"
+    },
+    {
+      "name": "json-selector-trimmed",
+      "content": "{\"a\": 1}",
+      "selector": "  $.a  ",
+      "format": null,
+      "extracted": "1",
+      "expected": "1"
+    },
+    {
+      "name": "json-missing-key",
+      "content": "{\"a\": 1}",
+      "selector": "$.b",
+      "format": null,
+      "extracted": null,
+      "expected": null
+    },
+    {
+      "name": "json-index-out-of-range",
+      "content": "{\"a\": [1]}",
+      "selector": "$.a[3]",
+      "format": null,
+      "extracted": null,
+      "expected": null
+    },
+    {
+      "name": "json-negative-index",
+      "content": "{\"a\": [1, 2]}",
+      "selector": "$.a[-1]",
+      "format": null,
+      "extracted": null,
+      "expected": null
+    },
+    {
+      "name": "json-plus-index",
+      "content": "{\"a\": [1, 2]}",
+      "selector": "$.a[+1]",
+      "format": null,
+      "extracted": "2",
+      "expected": "2"
+    },
+    {
+      "name": "json-key-on-array",
+      "content": "[1]",
+      "selector": "$.a",
+      "format": null,
+      "extracted": null,
+      "expected": null
+    },
+    {
+      "name": "json-not-json",
+      "content": "not json",
+      "selector": "$.a",
+      "format": null,
+      "extracted": null,
+      "expected": null
+    },
+    {
+      "name": "json-bad-selector",
+      "content": "{\"a\": 1}",
+      "selector": "a.b",
+      "format": null,
+      "extracted": null,
+      "expected": null
+    },
+    {
+      "name": "json-empty-key",
+      "content": "{\"a\": 1}",
+      "selector": "$..a",
+      "format": null,
+      "extracted": null,
+      "expected": null
+    },
+    {
+      "name": "json-duplicate-key",
+      "content": "{\"a\": 1, \"a\": 2}",
+      "selector": "$.a",
+      "format": null,
+      "extracted": "2",
+      "expected": "2"
+    },
+    {
+      "name": "json-unicode",
+      "content": "{\"é\": \"ü\\u00e9\"}",
+      "selector": "$.é",
+      "format": null,
+      "extracted": "üé",
+      "expected": "üé"
+    },
+    {
+      "name": "json-control-escapes",
+      "content": "{\"s\": \"a\\u0001b\\tc\"}",
+      "selector": "$",
+      "format": null,
+      "extracted": "{\"s\":\"a\\u0001b\\tc\"}",
+      "expected": "{\"s\":\"a\\u0001b\\tc\"}"
+    },
+    {
+      "name": "json-bom",
+      "content": "﻿{\"a\": 1}",
+      "selector": "$.a",
+      "format": null,
+      "extracted": null,
+      "expected": null
+    },
+    {
+      "name": "fmt-fixed-3",
+      "content": "{\"a\": 0.87654}",
+      "selector": "$.a",
+      "format": ".3f",
+      "extracted": "0.87654",
+      "expected": "0.877"
+    },
+    {
+      "name": "fmt-fixed-default",
+      "content": "{\"a\": 0.87654}",
+      "selector": "$.a",
+      "format": "f",
+      "extracted": "0.87654",
+      "expected": "0.88"
+    },
+    {
+      "name": "fmt-fixed-0",
+      "content": "{\"a\": 2.5}",
+      "selector": "$.a",
+      "format": ".0f",
+      "extracted": "2.5",
+      "expected": "3"
+    },
+    {
+      "name": "fmt-fixed-halfup",
+      "content": "{\"a\": 0.125}",
+      "selector": "$.a",
+      "format": ".2f",
+      "extracted": "0.125",
+      "expected": "0.13"
+    },
+    {
+      "name": "fmt-fixed-halfup-shortest",
+      "content": "{\"a\": 1.005}",
+      "selector": "$.a",
+      "format": ".2f",
+      "extracted": "1.005",
+      "expected": "1.01"
+    },
+    {
+      "name": "fmt-fixed-negative",
+      "content": "{\"a\": -0.001}",
+      "selector": "$.a",
+      "format": ".2f",
+      "extracted": "-0.001",
+      "expected": "-0.00"
+    },
+    {
+      "name": "fmt-fixed-big",
+      "content": "{\"a\": 1234567.891}",
+      "selector": "$.a",
+      "format": ".1f",
+      "extracted": "1234567.891",
+      "expected": "1234567.9"
+    },
+    {
+      "name": "fmt-fixed-exponent-input",
+      "content": "{\"a\": 1.5e-3}",
+      "selector": "$.a",
+      "format": ".4f",
+      "extracted": "1.5e-3",
+      "expected": "0.0015"
+    },
+    {
+      "name": "fmt-fixed-no-dot-precision",
+      "content": "{\"a\": 3.14159}",
+      "selector": "$.a",
+      "format": "4f",
+      "extracted": "3.14159",
+      "expected": "3.1416"
+    },
+    {
+      "name": "fmt-fixed-junk-precision",
+      "content": "{\"a\": 3.14159}",
+      "selector": "$.a",
+      "format": "abcf",
+      "extracted": "3.14159",
+      "expected": "3.14"
+    },
+    {
+      "name": "fmt-percent",
+      "content": "{\"a\": 0.8765}",
+      "selector": "$.a",
+      "format": ".2%",
+      "extracted": "0.8765",
+      "expected": "87.65%"
+    },
+    {
+      "name": "fmt-percent-1",
+      "content": "{\"a\": 0.8765}",
+      "selector": "$.a",
+      "format": ".1%",
+      "extracted": "0.8765",
+      "expected": "87.6%"
+    },
+    {
+      "name": "fmt-percent-no-dot",
+      "content": "{\"a\": 0.8765}",
+      "selector": "$.a",
+      "format": "0%",
+      "extracted": "0.8765",
+      "expected": "88%"
+    },
+    {
+      "name": "fmt-percent-default",
+      "content": "{\"a\": 0.8765}",
+      "selector": "$.a",
+      "format": "%",
+      "extracted": "0.8765",
+      "expected": "0.8765"
+    },
+    {
+      "name": "fmt-percent-junk",
+      "content": "{\"a\": 0.8765}",
+      "selector": "$.a",
+      "format": "x%",
+      "extracted": "0.8765",
+      "expected": "87.65%"
+    },
+    {
+      "name": "fmt-printf-4f",
+      "content": "{\"a\": 0.87654}",
+      "selector": "$.a",
+      "format": "%.4f",
+      "extracted": "0.87654",
+      "expected": "0.8765"
+    },
+    {
+      "name": "fmt-printf-percent-literal",
+      "content": "{\"a\": 87.654}",
+      "selector": "$.a",
+      "format": "%.1f%%",
+      "extracted": "87.654",
+      "expected": "87.7%"
+    },
+    {
+      "name": "fmt-printf-width",
+      "content": "{\"a\": 3.14159}",
+      "selector": "$.a",
+      "format": "%8.2f",
+      "extracted": "3.14159",
+      "expected": "    3.14"
+    },
+    {
+      "name": "fmt-printf-left",
+      "content": "{\"a\": 3.14159}",
+      "selector": "$.a",
+      "format": "%-8.2f|",
+      "extracted": "3.14159",
+      "expected": "3.14    |"
+    },
+    {
+      "name": "fmt-printf-zero",
+      "content": "{\"a\": 3.14159}",
+      "selector": "$.a",
+      "format": "%08.3f",
+      "extracted": "3.14159",
+      "expected": "0003.142"
+    },
+    {
+      "name": "fmt-printf-zero-negative",
+      "content": "{\"a\": -3.14159}",
+      "selector": "$.a",
+      "format": "%08.3f",
+      "extracted": "-3.14159",
+      "expected": "-003.142"
+    },
+    {
+      "name": "fmt-printf-plus",
+      "content": "{\"a\": 3.14159}",
+      "selector": "$.a",
+      "format": "%+.2f",
+      "extracted": "3.14159",
+      "expected": "+3.14"
+    },
+    {
+      "name": "fmt-printf-space",
+      "content": "{\"a\": 3.14159}",
+      "selector": "$.a",
+      "format": "% .2f",
+      "extracted": "3.14159",
+      "expected": " 3.14"
+    },
+    {
+      "name": "fmt-printf-comma",
+      "content": "{\"a\": 1234567.891}",
+      "selector": "$.a",
+      "format": "%,.2f",
+      "extracted": "1234567.891",
+      "expected": "1,234,567.89"
+    },
+    {
+      "name": "fmt-printf-parens",
+      "content": "{\"a\": -5.5}",
+      "selector": "$.a",
+      "format": "%(.1f",
+      "extracted": "-5.5",
+      "expected": "(5.5)"
+    },
+    {
+      "name": "fmt-printf-default-precision",
+      "content": "{\"a\": 2.5}",
+      "selector": "$.a",
+      "format": "%f",
+      "extracted": "2.5",
+      "expected": "2.500000"
+    },
+    {
+      "name": "fmt-printf-text",
+      "content": "{\"a\": 2.5}",
+      "selector": "$.a",
+      "format": "acc=%.1f units",
+      "extracted": "2.5",
+      "expected": "acc=2.5 units"
+    },
+    {
+      "name": "fmt-printf-two-specs",
+      "content": "{\"a\": 2.5}",
+      "selector": "$.a",
+      "format": "%.1f/%.2f",
+      "extracted": "2.5",
+      "expected": "2.5"
+    },
+    {
+      "name": "fmt-printf-integer-conversion-falls-back",
+      "content": "{\"a\": 12}",
+      "selector": "$.a",
+      "format": "%d",
+      "extracted": "12",
+      "expected": "12"
+    },
+    {
+      "name": "fmt-printf-hex-falls-back",
+      "content": "{\"a\": 12}",
+      "selector": "$.a",
+      "format": "%x",
+      "extracted": "12",
+      "expected": "12"
+    },
+    {
+      "name": "fmt-printf-unknown-falls-back",
+      "content": "{\"a\": 12}",
+      "selector": "$.a",
+      "format": "%q",
+      "extracted": "12",
+      "expected": "12"
+    },
+    {
+      "name": "fmt-printf-trailing-percent-falls-back",
+      "content": "{\"a\": 12}",
+      "selector": "$.a",
+      "format": "%",
+      "extracted": "12",
+      "expected": "12"
+    },
+    {
+      "name": "fmt-printf-missing-width-falls-back",
+      "content": "{\"a\": 12}",
+      "selector": "$.a",
+      "format": "%-f",
+      "extracted": "12",
+      "expected": "12"
+    },
+    {
+      "name": "fmt-printf-dot-without-digits-falls-back",
+      "content": "{\"a\": 12}",
+      "selector": "$.a",
+      "format": "%.f",
+      "extracted": "12",
+      "expected": "12"
+    },
+    {
+      "name": "fmt-plain-text",
+      "content": "{\"a\": 2.5}",
+      "selector": "$.a",
+      "format": "0.00",
+      "extracted": "2.5",
+      "expected": "0.00"
+    },
+    {
+      "name": "fmt-literal-suffix-f",
+      "content": "{\"a\": \"1.5f\"}",
+      "selector": "$.a",
+      "format": ".2f",
+      "extracted": "1.5f",
+      "expected": "1.50"
+    },
+    {
+      "name": "fmt-hex-float",
+      "content": "{\"a\": \"0x1p3\"}",
+      "selector": "$.a",
+      "format": ".1f",
+      "extracted": "0x1p3",
+      "expected": "8.0"
+    },
+    {
+      "name": "fmt-padded-number-text",
+      "content": "{\"a\": \" 2.5 \"}",
+      "selector": "$.a",
+      "format": ".1f",
+      "extracted": " 2.5 ",
+      "expected": "2.5"
+    },
+    {
+      "name": "fmt-non-number-stays",
+      "content": "{\"a\": \"n/a\"}",
+      "selector": "$.a",
+      "format": ".2f",
+      "extracted": "n/a",
+      "expected": "n/a"
+    },
+    {
+      "name": "fmt-bool-stays",
+      "content": "{\"a\": true}",
+      "selector": "$.a",
+      "format": ".2f",
+      "extracted": "true",
+      "expected": "true"
+    },
+    {
+      "name": "fmt-nan",
+      "content": "{\"a\": \"NaN\"}",
+      "selector": "$.a",
+      "format": ".2f",
+      "extracted": "NaN",
+      "expected": "NaN"
+    },
+    {
+      "name": "fmt-infinity",
+      "content": "{\"a\": \"-Infinity\"}",
+      "selector": "$.a",
+      "format": ".2f",
+      "extracted": "-Infinity",
+      "expected": "-Infinity"
+    },
+    {
+      "name": "csv-last-by-name",
+      "content": "epoch,acc\n1,0.5\n2,0.75\n",
+      "selector": "csv:col=acc,row=last",
+      "format": null,
+      "extracted": "0.75",
+      "expected": "0.75"
+    },
+    {
+      "name": "csv-first-row",
+      "content": "epoch,acc\n1,0.5\n2,0.75\n",
+      "selector": "csv:col=acc,row=0",
+      "format": null,
+      "extracted": "0.5",
+      "expected": "0.5"
+    },
+    {
+      "name": "csv-by-index",
+      "content": "epoch,acc\n1,0.5\n2,0.75\n",
+      "selector": "csv:col=1,row=1",
+      "format": null,
+      "extracted": "0.75",
+      "expected": "0.75"
+    },
+    {
+      "name": "csv-name-case-insensitive",
+      "content": "Epoch, Acc \n1,0.5\n",
+      "selector": "csv:col=acc,row=0",
+      "format": null,
+      "extracted": "0.5",
+      "expected": "0.5"
+    },
+    {
+      "name": "csv-crlf",
+      "content": "epoch,acc\r\n1,0.5\r\n2,0.75\r\n",
+      "selector": "csv:col=acc,row=last",
+      "format": null,
+      "extracted": "0.75",
+      "expected": "0.75"
+    },
+    {
+      "name": "csv-cr-only",
+      "content": "epoch,acc\r1,0.5\r2,0.75\r",
+      "selector": "csv:col=acc,row=last",
+      "format": null,
+      "extracted": "0.75",
+      "expected": "0.75"
+    },
+    {
+      "name": "csv-blank-lines",
+      "content": "epoch,acc\n\n1,0.5\n   \n2,0.75\n\n",
+      "selector": "csv:col=acc,row=last",
+      "format": null,
+      "extracted": "0.75",
+      "expected": "0.75"
+    },
+    {
+      "name": "csv-quoted-comma",
+      "content": "name,score\n\"a,b\",3\n",
+      "selector": "csv:col=name,row=0",
+      "format": null,
+      "extracted": "a,b",
+      "expected": "a,b"
+    },
+    {
+      "name": "csv-quotes-dropped",
+      "content": "name,score\n\"x \"\"y\"\" z\",3\n",
+      "selector": "csv:col=name,row=0",
+      "format": null,
+      "extracted": "x y z",
+      "expected": "x y z"
+    },
+    {
+      "name": "csv-trim",
+      "content": "a,b\n 1 ,  2  \n",
+      "selector": "csv:col=b,row=0",
+      "format": null,
+      "extracted": "2",
+      "expected": "2"
+    },
+    {
+      "name": "csv-selector-spaces",
+      "content": "a,b\n1,2\n",
+      "selector": "csv: col=b , row=0 ",
+      "format": null,
+      "extracted": "2",
+      "expected": "2"
+    },
+    {
+      "name": "csv-row-last-uppercase",
+      "content": "a\n1\n2\n",
+      "selector": "csv:col=a,row=LAST",
+      "format": null,
+      "extracted": "2",
+      "expected": "2"
+    },
+    {
+      "name": "csv-header-only",
+      "content": "a,b\n",
+      "selector": "csv:col=a,row=last",
+      "format": null,
+      "extracted": null,
+      "expected": null
+    },
+    {
+      "name": "csv-empty",
+      "content": "",
+      "selector": "csv:col=a,row=last",
+      "format": null,
+      "extracted": null,
+      "expected": null
+    },
+    {
+      "name": "csv-missing-column",
+      "content": "a,b\n1,2\n",
+      "selector": "csv:col=c,row=0",
+      "format": null,
+      "extracted": null,
+      "expected": null
+    },
+    {
+      "name": "csv-column-out-of-range",
+      "content": "a,b\n1,2\n",
+      "selector": "csv:col=5,row=0",
+      "format": null,
+      "extracted": null,
+      "expected": null
+    },
+    {
+      "name": "csv-negative-column",
+      "content": "a,b\n1,2\n",
+      "selector": "csv:col=-1,row=0",
+      "format": null,
+      "extracted": null,
+      "expected": null
+    },
+    {
+      "name": "csv-row-out-of-range",
+      "content": "a,b\n1,2\n",
+      "selector": "csv:col=a,row=4",
+      "format": null,
+      "extracted": null,
+      "expected": null
+    },
+    {
+      "name": "csv-short-row",
+      "content": "a,b\n1\n",
+      "selector": "csv:col=b,row=0",
+      "format": null,
+      "extracted": null,
+      "expected": null
+    },
+    {
+      "name": "csv-selector-missing-row",
+      "content": "a,b\n1,2\n",
+      "selector": "csv:col=a",
+      "format": null,
+      "extracted": null,
+      "expected": null
+    },
+    {
+      "name": "csv-formatted",
+      "content": "epoch,acc\n1,0.5\n2,0.756\n",
+      "selector": "csv:col=acc,row=last",
+      "format": ".1%",
+      "extracted": "0.756",
+      "expected": "75.6%"
+    },
+    {
+      "name": "csv-unicode-header",
+      "content": "größe,wert\n1,2\n",
+      "selector": "csv:col=GRÖSSE,row=0",
+      "format": null,
+      "extracted": null,
+      "expected": null
+    },
+    {
+      "name": "csv-nbsp-trim",
+      "content": "a\n 5 \n",
+      "selector": "csv:col=a,row=0",
+      "format": null,
+      "extracted": "5",
+      "expected": "5"
+    }
+  ]
+}

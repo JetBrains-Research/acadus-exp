@@ -1,0 +1,36 @@
+{
+  "name": "env-utf16-order",
+  "description": "UTF-16 order puts U+1F600 (a surrogate pair) before U+FF5E, the opposite of code point order.",
+  "files": {
+    "scripts/train.py": {
+      "text": "print('train')\n"
+    }
+  },
+  "dirs": [],
+  "producer": {
+    "inputs": [],
+    "artifacts": [],
+    "args": [],
+    "env": {
+      "～": "wide",
+      "😀": "smile",
+      "e": "x"
+    },
+    "id": "train",
+    "script": "scripts/train.py"
+  },
+  "environment_identity": {
+    "kind": "bare",
+    "identity": "python=3.12.4"
+  },
+  "legacy_env_signature": "interpreter:/usr/bin/python3;version:Python 3.12.4",
+  "expect": {
+    "input_paths": [
+      "scripts/train.py"
+    ],
+    "inputs_hash": "sha256:2a3489d5c3b770c6ff73b9e0f88a2021ddfad2d0ab07586c8fd38798f0265920",
+    "inputs_hash_v1": "sha256:6aac97b6f5470effecb3d9c928ea8fa1cc0fce04a713ffa8c1f3c8c9afeffe32",
+    "outputs_hash": {},
+    "formatted_values": {}
+  }
+}

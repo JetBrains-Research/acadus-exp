@@ -1,0 +1,38 @@
+{
+  "name": "untracked-glob-input",
+  "description": "An untracked file that matches an input glob makes the tree dirty.",
+  "files": {
+    "scripts/train.py": {
+      "text": "print(1)\n"
+    },
+    "data/in.csv": {
+      "text": "a\n1\n"
+    },
+    "notes.txt": {
+      "text": "hello\n"
+    }
+  },
+  "git": {
+    "init": true,
+    "commit": [
+      "scripts/train.py",
+      "data/in.csv",
+      "notes.txt"
+    ],
+    "then_files": {
+      "data/new.csv": {
+        "text": "n\n"
+      }
+    }
+  },
+  "script": "scripts/train.py",
+  "own_files": [
+    "data/*.csv"
+  ],
+  "expect": {
+    "in_git": true,
+    "has_commit": true,
+    "dirty": true,
+    "patch_hash": "sha256:9c9c58c3f59ef775c7d2fb44f12faae40c3e3a759a699fccc01868533858ed17"
+  }
+}

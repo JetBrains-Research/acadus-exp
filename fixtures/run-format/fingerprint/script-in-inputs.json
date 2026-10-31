@@ -1,0 +1,39 @@
+{
+  "name": "script-in-inputs",
+  "description": "The script is also listed in inputs: it enters the hash once.",
+  "files": {
+    "scripts/train.py": {
+      "text": "print('train')\n"
+    },
+    "data/raw.csv": {
+      "text": "x\n"
+    }
+  },
+  "dirs": [],
+  "producer": {
+    "inputs": [
+      "scripts/train.py",
+      "data/raw.csv"
+    ],
+    "artifacts": [],
+    "args": [],
+    "env": {},
+    "id": "train",
+    "script": "scripts/train.py"
+  },
+  "environment_identity": {
+    "kind": "bare",
+    "identity": "python=3.12.4"
+  },
+  "legacy_env_signature": "interpreter:/usr/bin/python3;version:Python 3.12.4",
+  "expect": {
+    "input_paths": [
+      "data/raw.csv",
+      "scripts/train.py"
+    ],
+    "inputs_hash": "sha256:caebc0339cf64c2a1d0617c7d507d62dc6ae670eaee55db51b04dc97dc5fb4d3",
+    "inputs_hash_v1": "sha256:1e8e5938b341477e91f79df6a55f8796c3afafac6e24eb48b3152664cac7bc7f",
+    "outputs_hash": {},
+    "formatted_values": {}
+  }
+}

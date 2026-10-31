@@ -1,0 +1,36 @@
+{
+  "name": "v1-minimal",
+  "description": "Only the producer id: every default applies.",
+  "file_id": "p-2026-01-01T00-00-00-000",
+  "input": {
+    "producer_id": "p"
+  },
+  "expect": {
+    "loaded": {
+      "schema_version": 2,
+      "run_id": "p-2026-01-01T00-00-00-000",
+      "producer_id": "p",
+      "runner": "built-in",
+      "state": "finished",
+      "state_history": [
+        {
+          "state": "finished",
+          "at": "2026-01-01T00:00:00.000Z"
+        }
+      ],
+      "timestamp": "2026-01-01T00:00:00.000Z",
+      "inputs": [],
+      "artifacts": [],
+      "exit_code": 0,
+      "timed_out": false,
+      "cancelled": false,
+      "outputs_hash": {},
+      "produced_dirty": false,
+      "in_git": true,
+      "tests": [],
+      "fingerprint_version": 1,
+      "started_at": "2026-01-01T00:00:00.000Z"
+    },
+    "read_version": 1
+  }
+}

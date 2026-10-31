@@ -1,0 +1,43 @@
+{
+  "name": "crlf-content",
+  "description": "Line endings are part of the bytes: a CRLF file hashes differently from the LF file.",
+  "files": {
+    "scripts/train.py": {
+      "text": "print('train')\n"
+    },
+    "data/crlf.txt": {
+      "base64": "YQ0KYg0K"
+    },
+    "data/lf.txt": {
+      "base64": "YQpiCg=="
+    }
+  },
+  "dirs": [],
+  "producer": {
+    "inputs": [
+      "data/crlf.txt",
+      "data/lf.txt"
+    ],
+    "artifacts": [],
+    "args": [],
+    "env": {},
+    "id": "train",
+    "script": "scripts/train.py"
+  },
+  "environment_identity": {
+    "kind": "bare",
+    "identity": "python=3.12.4"
+  },
+  "legacy_env_signature": "interpreter:/usr/bin/python3;version:Python 3.12.4",
+  "expect": {
+    "input_paths": [
+      "data/crlf.txt",
+      "data/lf.txt",
+      "scripts/train.py"
+    ],
+    "inputs_hash": "sha256:c970120875c98558a1a9b93d89f92bd1add18d6091265b9b5446ab4df207ce2c",
+    "inputs_hash_v1": "sha256:1adfb5c80153aadcad6aa0e2bf9e1496ec3941ddb95edf205992493c6a72a8ec",
+    "outputs_hash": {},
+    "formatted_values": {}
+  }
+}

@@ -1,0 +1,192 @@
+{
+  "name": "v2-running",
+  "description": "A run in flight has no exit code, no fingerprint, and no end.",
+  "file_id": null,
+  "input": {
+    "schema_version": 2,
+    "run_id": "train-2026-10-31T10-00-00-001",
+    "producer_id": "train",
+    "runner": "acadus-exp",
+    "state": "running",
+    "state_history": [
+      {
+        "state": "queued",
+        "at": "2026-10-31T10:00:00.001Z"
+      },
+      {
+        "state": "running",
+        "at": "2026-10-31T10:00:01.000Z"
+      }
+    ],
+    "timestamp": "2026-10-31T10:00:00.001Z",
+    "script": "scripts/train.py",
+    "inputs": [
+      "data/raw.csv"
+    ],
+    "artifacts": [
+      {
+        "id": "fig",
+        "kind": "figure",
+        "path": "out/fig.png"
+      },
+      {
+        "id": "acc",
+        "kind": "value",
+        "path": "res/m.json",
+        "selector": "$.acc",
+        "format": ".1%"
+      }
+    ],
+    "stdout_file": "train-2026-10-31T10-00-00-001.out",
+    "timed_out": false,
+    "cancelled": false,
+    "outputs_hash": {},
+    "produced_at_commit": "0123456789abcdef0123456789abcdef01234567",
+    "produced_at": "2026-10-31T10:00:09.700Z",
+    "produced_dirty": false,
+    "in_git": true,
+    "tests": [
+      {
+        "kb": null,
+        "idea": "idea-trust-calibration-probe-k3x5q2",
+        "version": 2
+      }
+    ],
+    "fingerprint_version": 2,
+    "target": {
+      "name": "cluster",
+      "host": {
+        "kind": "ssh",
+        "alias": "delftblue"
+      },
+      "scheduler": {
+        "kind": "slurm",
+        "partition": "gpu-a100",
+        "time": "04:00:00"
+      },
+      "environment": {
+        "kind": "apptainer",
+        "image": "docker://ghcr.io/lab/train:2026-10"
+      }
+    },
+    "job_id": "8123456",
+    "command": [
+      "apptainer",
+      "exec",
+      "train.sif",
+      "python",
+      "scripts/train.py",
+      "--lr",
+      "0.1"
+    ],
+    "cwd": "/scratch/u/acadus/proj/train-2026-10-31T10-00-00-001",
+    "host_name": "login1.delftblue.example",
+    "params": {
+      "lr": 0.1
+    },
+    "seed": 7,
+    "experiment_id": "exp-lr-sweep",
+    "environment_identity": {
+      "kind": "apptainer",
+      "identity": "image=sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+    },
+    "stdout_hash": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    "stderr_hash": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    "started_at": "2026-10-31T10:00:01.000Z"
+  },
+  "expect": {
+    "loaded": {
+      "schema_version": 2,
+      "run_id": "train-2026-10-31T10-00-00-001",
+      "producer_id": "train",
+      "runner": "acadus-exp",
+      "state": "running",
+      "state_history": [
+        {
+          "state": "queued",
+          "at": "2026-10-31T10:00:00.001Z"
+        },
+        {
+          "state": "running",
+          "at": "2026-10-31T10:00:01.000Z"
+        }
+      ],
+      "timestamp": "2026-10-31T10:00:00.001Z",
+      "script": "scripts/train.py",
+      "inputs": [
+        "data/raw.csv"
+      ],
+      "artifacts": [
+        {
+          "id": "fig",
+          "kind": "figure",
+          "path": "out/fig.png"
+        },
+        {
+          "id": "acc",
+          "kind": "value",
+          "path": "res/m.json",
+          "selector": "$.acc",
+          "format": ".1%"
+        }
+      ],
+      "stdout_file": "train-2026-10-31T10-00-00-001.out",
+      "timed_out": false,
+      "cancelled": false,
+      "outputs_hash": {},
+      "produced_at_commit": "0123456789abcdef0123456789abcdef01234567",
+      "produced_at": "2026-10-31T10:00:09.700Z",
+      "produced_dirty": false,
+      "in_git": true,
+      "tests": [
+        {
+          "kb": null,
+          "idea": "idea-trust-calibration-probe-k3x5q2",
+          "version": 2
+        }
+      ],
+      "fingerprint_version": 2,
+      "target": {
+        "name": "cluster",
+        "host": {
+          "kind": "ssh",
+          "alias": "delftblue"
+        },
+        "scheduler": {
+          "kind": "slurm",
+          "partition": "gpu-a100",
+          "time": "04:00:00"
+        },
+        "environment": {
+          "kind": "apptainer",
+          "image": "docker://ghcr.io/lab/train:2026-10"
+        }
+      },
+      "job_id": "8123456",
+      "command": [
+        "apptainer",
+        "exec",
+        "train.sif",
+        "python",
+        "scripts/train.py",
+        "--lr",
+        "0.1"
+      ],
+      "cwd": "/scratch/u/acadus/proj/train-2026-10-31T10-00-00-001",
+      "host_name": "login1.delftblue.example",
+      "params": {
+        "lr": 0.1
+      },
+      "seed": 7,
+      "experiment_id": "exp-lr-sweep",
+      "environment_identity": {
+        "kind": "apptainer",
+        "identity": "image=sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      },
+      "stdout_hash": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "stderr_hash": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "started_at": "2026-10-31T10:00:01.000Z"
+    },
+    "read_version": 2
+  }
+}

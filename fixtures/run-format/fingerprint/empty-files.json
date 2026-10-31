@@ -1,0 +1,49 @@
+{
+  "name": "empty-files",
+  "description": "An empty input and an empty output are hashed; the empty script too.",
+  "files": {
+    "scripts/train.py": {
+      "text": ""
+    },
+    "data/empty.txt": {
+      "text": ""
+    },
+    "out/empty.txt": {
+      "text": ""
+    }
+  },
+  "dirs": [],
+  "producer": {
+    "inputs": [
+      "data/empty.txt"
+    ],
+    "artifacts": [
+      {
+        "id": "e",
+        "kind": "figure",
+        "path": "out/empty.txt"
+      }
+    ],
+    "args": [],
+    "env": {},
+    "id": "train",
+    "script": "scripts/train.py"
+  },
+  "environment_identity": {
+    "kind": "bare",
+    "identity": "python=3.12.4"
+  },
+  "legacy_env_signature": "interpreter:/usr/bin/python3;version:Python 3.12.4",
+  "expect": {
+    "input_paths": [
+      "data/empty.txt",
+      "scripts/train.py"
+    ],
+    "inputs_hash": "sha256:7a1cd250815ced6fc2455ff72b4a42575703d462b7ecc4f509255289be6cd7a0",
+    "inputs_hash_v1": "sha256:97b2f1ad0b092cce2bdd43ab3249ad6b87c83a99de5b9cadfd5411c295156eeb",
+    "outputs_hash": {
+      "e": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "formatted_values": {}
+  }
+}

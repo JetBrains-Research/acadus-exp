@@ -1,0 +1,89 @@
+{
+  "name": "value-artifacts",
+  "description": "A value artifact with a selector hashes its formatted value; without one, the file; a selector that finds nothing gives no hash.",
+  "files": {
+    "scripts/train.py": {
+      "text": "print('train')\n"
+    },
+    "res/m.json": {
+      "text": "{\"acc\": 0.8765, \"n\": 12, \"name\": \"run\", \"ok\": true, \"none\": null, \"nested\": {\"k\": [1, 2.50, \"x\"]}}"
+    },
+    "res/log.csv": {
+      "text": "epoch,loss\r\n1,0.9\r\n2,0.5\r\n"
+    }
+  },
+  "dirs": [],
+  "producer": {
+    "inputs": [],
+    "artifacts": [
+      {
+        "id": "acc",
+        "kind": "value",
+        "path": "res/m.json",
+        "selector": "$.acc",
+        "format": ".1%"
+      },
+      {
+        "id": "n",
+        "kind": "value",
+        "path": "res/m.json",
+        "selector": "json:.n"
+      },
+      {
+        "id": "k",
+        "kind": "value",
+        "path": "res/m.json",
+        "selector": "$.nested.k"
+      },
+      {
+        "id": "whole",
+        "kind": "value",
+        "path": "res/m.json"
+      },
+      {
+        "id": "miss",
+        "kind": "value",
+        "path": "res/m.json",
+        "selector": "$.absent"
+      },
+      {
+        "id": "loss",
+        "kind": "value",
+        "path": "res/log.csv",
+        "selector": "csv:col=loss,row=last",
+        "format": "%.3f"
+      }
+    ],
+    "args": [],
+    "env": {},
+    "id": "train",
+    "script": "scripts/train.py"
+  },
+  "environment_identity": {
+    "kind": "bare",
+    "identity": "python=3.12.4"
+  },
+  "legacy_env_signature": "interpreter:/usr/bin/python3;version:Python 3.12.4",
+  "expect": {
+    "input_paths": [
+      "scripts/train.py"
+    ],
+    "inputs_hash": "sha256:bf32e4bbf7b591be05444bbad6892f54238984807cb373875f1f5aa3fe40611a",
+    "inputs_hash_v1": "sha256:d68874b79cc8e960f9d6b0faba23989e0ec5812f83a9be3047839dc7b6dd38e5",
+    "outputs_hash": {
+      "acc": "sha256:6d698a928a0b360c0aef759488dc275f7c102941defa121fce88eb8fb44659e5",
+      "n": "sha256:6b51d431df5d7f141cbececcf79edf3dd861c3b4069f0b11661a3eefacbba918",
+      "k": "sha256:4a27c8644fc3e59b765493ee83a229251c574e15ff60d897f5d9a44899695478",
+      "whole": "sha256:70227a83520a1c1180141bf002e034604492745deaa2d2640a8bb1d840833879",
+      "miss": null,
+      "loss": "sha256:9b1356fe79c71f536fd406ac8e1dcd4e482eed1b9dafc4e651043d8edfbb71c8"
+    },
+    "formatted_values": {
+      "acc": "87.6%",
+      "n": "12",
+      "k": "[1,2.50,\"x\"]",
+      "miss": null,
+      "loss": "0.500"
+    }
+  }
+}

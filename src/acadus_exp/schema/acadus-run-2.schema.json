@@ -1,0 +1,119 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "acadus-run-2.schema.json",
+  "title": "Run export, format acadus-run/2",
+  "description": "One JSON file per finished run, read by `acadus-kb ideation result add`. It has every key of acadus-run/1 under the same names, plus run.runner, run.state, run.experiment_id, run.environment_identity, run.target, run.params, run.seed, fingerprint.fingerprintVersion, and fingerprint.patchHash. Keys the format does not name are allowed and ignored. A file is at most 1,000,000 bytes.",
+  "type": "object",
+  "required": ["format", "project", "producer", "run", "fingerprint"],
+  "properties": {
+    "format": { "const": "acadus-run/2" },
+    "project": { "$ref": "#/$defs/name" },
+    "producer": {
+      "type": "object",
+      "required": ["id"],
+      "properties": {
+        "id": { "$ref": "#/$defs/name" },
+        "script": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "inputs": { "type": "array", "maxItems": 1000, "items": { "type": "string", "minLength": 1, "maxLength": 500 } },
+        "artifacts": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "type": "object",
+            "required": ["id", "kind", "path"],
+            "properties": {
+              "id": { "$ref": "#/$defs/name" },
+              "kind": { "enum": ["figure", "value"] },
+              "path": { "type": "string", "minLength": 1, "maxLength": 500 },
+              "selector": { "type": ["string", "null"], "maxLength": 500 },
+              "format": { "type": ["string", "null"], "maxLength": 100 }
+            }
+          }
+        }
+      }
+    },
+    "run": {
+      "type": "object",
+      "required": ["run_id"],
+      "properties": {
+        "run_id": { "$ref": "#/$defs/name" },
+        "exit_code": { "type": "integer" },
+        "timestamp": { "type": ["string", "null"], "maxLength": 64 },
+        "duration_ms": { "type": ["integer", "null"], "minimum": 0 },
+        "timed_out": { "type": "boolean" },
+        "cancelled": { "type": "boolean" },
+        "in_git": { "type": "boolean" },
+        "repo": { "type": ["string", "null"], "maxLength": 500 },
+        "env_signature": {
+          "type": ["object", "null"],
+          "properties": {
+            "python_version": { "type": ["string", "null"], "maxLength": 64 },
+            "interpreter_path": { "type": ["string", "null"], "maxLength": 500 },
+            "deps_hash": { "type": ["string", "null"], "maxLength": 256 }
+          }
+        },
+        "runner": { "enum": ["acadus-exp", "built-in"] },
+        "state": { "enum": ["finished", "failed", "cancelled"] },
+        "experiment_id": { "type": ["string", "null"], "maxLength": 128 },
+        "environment_identity": {
+          "type": ["object", "null"],
+          "required": ["kind", "identity"],
+          "properties": {
+            "kind": { "enum": ["bare", "venv", "uv", "conda", "modules", "docker", "podman", "apptainer"] },
+            "identity": { "type": "string", "minLength": 1, "maxLength": 1000 }
+          }
+        },
+        "target": {
+          "type": ["object", "null"],
+          "properties": {
+            "name": { "type": "string", "maxLength": 128 },
+            "host": { "$ref": "#/$defs/part" },
+            "scheduler": { "$ref": "#/$defs/part" },
+            "environment": { "$ref": "#/$defs/part" }
+          }
+        },
+        "params": { "type": ["object", "null"] },
+        "seed": { "type": ["integer", "null"] }
+      }
+    },
+    "fingerprint": {
+      "type": "object",
+      "required": ["inputsHash", "producedAtCommit"],
+      "properties": {
+        "producerId": { "type": "string" },
+        "inputsHash": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "outputsHash": {
+          "type": "object",
+          "maxProperties": 200,
+          "additionalProperties": { "type": "string", "minLength": 1, "maxLength": 256 }
+        },
+        "producedAtCommit": { "type": ["string", "null"], "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$" },
+        "producedAtIso": { "type": ["string", "null"], "maxLength": 64 },
+        "producedDirty": { "type": "boolean" },
+        "fingerprintVersion": { "enum": [1, 2] },
+        "patchHash": { "type": ["string", "null"], "maxLength": 256 }
+      }
+    },
+    "tests": {
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "required": ["idea", "version"],
+        "properties": {
+          "kb": { "type": ["string", "null"], "pattern": "^kb-[0-9a-hjkmnp-tv-z]{26}$" },
+          "idea": { "type": "string", "pattern": "^idea-[a-z0-9-]+-[a-z2-7]{6}$" },
+          "version": { "type": "integer", "minimum": 1 }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "name": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:+-]{0,127}$" },
+    "part": {
+      "type": "object",
+      "required": ["kind"],
+      "properties": { "kind": { "type": "string", "minLength": 1, "maxLength": 64 } }
+    }
+  }
+}

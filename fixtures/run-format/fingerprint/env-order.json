@@ -1,0 +1,37 @@
+{
+  "name": "env-order",
+  "description": "env pairs are sorted by key in UTF-16 order, so an upper-case key comes before a lower-case one.",
+  "files": {
+    "scripts/train.py": {
+      "text": "print('train')\n"
+    }
+  },
+  "dirs": [],
+  "producer": {
+    "inputs": [],
+    "artifacts": [],
+    "args": [],
+    "env": {
+      "b": "2",
+      "A": "1",
+      "Z": "26",
+      "a": "0"
+    },
+    "id": "train",
+    "script": "scripts/train.py"
+  },
+  "environment_identity": {
+    "kind": "bare",
+    "identity": "python=3.12.4"
+  },
+  "legacy_env_signature": "interpreter:/usr/bin/python3;version:Python 3.12.4",
+  "expect": {
+    "input_paths": [
+      "scripts/train.py"
+    ],
+    "inputs_hash": "sha256:4026ced2ea3eabbbf2966c170617012f188fff8a923b78edebf1383ebdf79f8e",
+    "inputs_hash_v1": "sha256:fa460dfbc16fd0bd457d8667806863010c5ed771c201e3e6029c8ebc108e84a2",
+    "outputs_hash": {},
+    "formatted_values": {}
+  }
+}

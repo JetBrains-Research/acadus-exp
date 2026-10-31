@@ -1,0 +1,30 @@
+{
+  "name": "no-commit-yet",
+  "description": "A repository with no commit: in_git is true, there is no commit, and the producer's files are untracked.",
+  "files": {
+    "scripts/train.py": {
+      "text": "print(1)\n"
+    },
+    "data/in.csv": {
+      "text": "a\n1\n"
+    },
+    "notes.txt": {
+      "text": "hello\n"
+    }
+  },
+  "git": {
+    "init": true,
+    "commit": [],
+    "then_files": {}
+  },
+  "script": "scripts/train.py",
+  "own_files": [
+    "data/in.csv"
+  ],
+  "expect": {
+    "in_git": true,
+    "has_commit": false,
+    "dirty": true,
+    "patch_hash": "sha256:d194a85f8cf9f5550dc16ed94751a1a6a2aa93e242b3af44418ae1b0ac820666"
+  }
+}

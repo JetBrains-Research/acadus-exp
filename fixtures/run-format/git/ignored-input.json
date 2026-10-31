@@ -1,0 +1,39 @@
+{
+  "name": "ignored-input",
+  "description": "An ignored own input makes the tree dirty.",
+  "files": {
+    "scripts/train.py": {
+      "text": "print(1)\n"
+    },
+    "data/in.csv": {
+      "text": "a\n1\n"
+    },
+    "notes.txt": {
+      "text": "hello\n"
+    }
+  },
+  "git": {
+    "init": true,
+    "commit": [
+      "scripts/train.py",
+      "data/in.csv",
+      "notes.txt"
+    ],
+    "then_files": {
+      "cache/x.bin": {
+        "text": "x"
+      }
+    },
+    "gitignore": "cache/\n"
+  },
+  "script": "scripts/train.py",
+  "own_files": [
+    "cache/x.bin"
+  ],
+  "expect": {
+    "in_git": true,
+    "has_commit": true,
+    "dirty": true,
+    "patch_hash": "sha256:3f8422be94302bf0f1c24c17cfe332e7dee9f355739e64c75ec1bf65ace5f923"
+  }
+}

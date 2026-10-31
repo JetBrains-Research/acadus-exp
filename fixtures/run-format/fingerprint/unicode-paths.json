@@ -1,0 +1,53 @@
+{
+  "name": "unicode-paths",
+  "description": "Non-ASCII paths are hashed as UTF-8 and sorted by UTF-16 units: U+1D4B3 (surrogate pair) sorts before U+FF5A.",
+  "files": {
+    "scripts/train.py": {
+      "text": "print('train')\n"
+    },
+    "données/résumé.csv": {
+      "text": "é\n"
+    },
+    "日本語/データ.txt": {
+      "text": "日本\n"
+    },
+    "𝒳/a.txt": {
+      "text": "x"
+    },
+    "ｚ.txt": {
+      "text": "z"
+    }
+  },
+  "dirs": [],
+  "producer": {
+    "inputs": [
+      "données/résumé.csv",
+      "日本語/データ.txt",
+      "𝒳/a.txt",
+      "ｚ.txt"
+    ],
+    "artifacts": [],
+    "args": [],
+    "env": {},
+    "id": "train",
+    "script": "scripts/train.py"
+  },
+  "environment_identity": {
+    "kind": "bare",
+    "identity": "python=3.12.4"
+  },
+  "legacy_env_signature": "interpreter:/usr/bin/python3;version:Python 3.12.4",
+  "expect": {
+    "input_paths": [
+      "données/résumé.csv",
+      "scripts/train.py",
+      "日本語/データ.txt",
+      "𝒳/a.txt",
+      "ｚ.txt"
+    ],
+    "inputs_hash": "sha256:c2f855091aaaf68d2af845c74d94adf3309f4c687971be2f76de40366cc7ca55",
+    "inputs_hash_v1": "sha256:9210ed1f35edc8795f174e1c94f8bdeb905e09e8664562874d2a917d0c497bb8",
+    "outputs_hash": {},
+    "formatted_values": {}
+  }
+}

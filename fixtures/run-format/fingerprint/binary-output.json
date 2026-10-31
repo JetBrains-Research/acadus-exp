@@ -1,0 +1,43 @@
+{
+  "name": "binary-output",
+  "description": "A figure with NUL and 0xff bytes is hashed as bytes.",
+  "files": {
+    "scripts/train.py": {
+      "text": "print('train')\n"
+    },
+    "out/fig.png": {
+      "base64": "iVBORwD//g0KGgoAAAA="
+    }
+  },
+  "dirs": [],
+  "producer": {
+    "inputs": [],
+    "artifacts": [
+      {
+        "id": "fig",
+        "kind": "figure",
+        "path": "out/fig.png"
+      }
+    ],
+    "args": [],
+    "env": {},
+    "id": "train",
+    "script": "scripts/train.py"
+  },
+  "environment_identity": {
+    "kind": "bare",
+    "identity": "python=3.12.4"
+  },
+  "legacy_env_signature": "interpreter:/usr/bin/python3;version:Python 3.12.4",
+  "expect": {
+    "input_paths": [
+      "scripts/train.py"
+    ],
+    "inputs_hash": "sha256:bf32e4bbf7b591be05444bbad6892f54238984807cb373875f1f5aa3fe40611a",
+    "inputs_hash_v1": "sha256:d68874b79cc8e960f9d6b0faba23989e0ec5812f83a9be3047839dc7b6dd38e5",
+    "outputs_hash": {
+      "fig": "sha256:f006a49621b386af768ae735bbbd343a1548f82d26226512d326d742d69ea0e8"
+    },
+    "formatted_values": {}
+  }
+}
