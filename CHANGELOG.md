@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Implementation records and the link from results to code
+
+- `.acadus/implementations/<id>.json` (format `acadus-implementation/1`, in git, written by the Acadus plugin): `id`, `plan`, `idea` (`idea`, `version`, optional `kb`), `agent` (`job_id`, `engine`, `model`), `branch`, `base_commit`, `head_commit` (null until the work ends), `producers`, `checks`, `suggestions`, `state` (`running`, `done`, `failed`, `abandoned`), `created_at`, `ended_at`. Schema `schema/implementation-1.schema.json`, reader `acadus_exp.implementations`, specification in `docs/implementations.md`.
+- Exports gain the optional `run.implementation` (`id`, `plan`, `idea`, `base_commit`, `head_commit`): the newest `done` record whose `producers` include the run's producer and whose `head_commit` is the run's commit or an ancestor of it (`git merge-base --is-ancestor`). No match, a run outside git, or a run with no commit gives no field. `acadus-run-2.schema.json` and the mapping table in `docs/run-format.md` list it.
+- The bundle manifest `bundle.json` is documented as `acadus-experiment-bundle/1` with `schema/acadus-experiment-bundle-1.schema.json`. Its `aggregate` now holds `metrics` and, per configuration, `id`, `key`, `params`, `run_ids`, and `n`, `mean`, `std`, `min`, `max` per metric. Limits: 50 configurations, 50 metrics, 200,000 bytes (`aggregate-too-large`, `manifest-too-large`).
+- The printed `acadus-kb ideation result add` command ends with `--experiment <bundle.json>`; `experiment export --omit-experiment` leaves it out for an acadus-kb build that does not read the manifest.
+
 ### Slurm, Apptainer, modules, and reconnecting
 
 - Scheduler `slurm` (`acadus_exp.schedulers.slurm`): `submit` writes `<run dir>/job.sbatch` with `#SBATCH` lines from the target's settings (`partition`, `account`, `qos`, `time`, `nodes`, `cpus` as `--cpus-per-task`, `ntasks`, `mem`, `mem_per_cpu`, `gpus` as `--gres=gpu:N` or `--gpus=N` with `gpu_flag`, `extra`, the run id as the job name, `--output` and `--error` in the run directory) and one `exec` line that runs the host helper, so `status.json`, the logs, and the hashes equal those of a `direct` run. The job is submitted with `sbatch --parsable --export=ALL`. Environment values never reach the script, a command line, or a file: they travel through sbatch's own environment, filled over the ssh host's standard input. The Slurm commands are found on the host (`bin_dir`, `command -v`, the usual install folders, a login shell).

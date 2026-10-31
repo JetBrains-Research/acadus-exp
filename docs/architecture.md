@@ -88,7 +88,8 @@ Acadus plugin and acadus-kb read.
 | `acadus_exp.manifest_emit` | The merge of run records into the manifest |
 | `acadus_exp.runformat` | Run record v2: reading, writing, lifecycle, the `acadus-run/2` export |
 | `acadus_exp.fingerprint` | The inputs hash, output hashes, canonical JSON, environment identity, the patch hash |
-| `acadus_exp.schema` | The JSON Schemas of the record and the export |
+| `acadus_exp.schema` | The JSON Schemas of the record, the export, the experiment, the implementation record, and the bundle manifest |
+| `acadus_exp.implementations` | The reader of implementation records and the match from a run to the implementation behind its producer |
 | `acadus_exp.helper` | The host helper, one file for a remote host |
 | `acadus_exp.manifest` | The manifest reader for versions 1 and 2, migration, and parameter resolution |
 | `acadus_exp.compute` | The configuration layers, the merge, the target model, and its validation |

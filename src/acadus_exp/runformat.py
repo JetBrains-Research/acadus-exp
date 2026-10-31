@@ -398,8 +398,11 @@ def _relative(what: str, path: str) -> str:
     return p
 
 
-def build_export(record: RunRecord, project: str, file_id: str | None = None) -> dict:
-    """The `acadus-run/2` object for `record`. Raises `ExportRefused`, whose `code` is one of
+def build_export(record: RunRecord, project: str, file_id: str | None = None, root: str | os.PathLike | None = None,
+                 implementation_records: list[dict] | None = None) -> dict:
+    """The `acadus-run/2` object for `record`. With `root`, the project folder, the export gains `run.implementation` when a
+    `done` implementation record is behind the producer (`implementations.find_for_run`; `implementation_records` is the list to look in,
+    read from the folder when None). Raises `ExportRefused`, whose `code` is one of
     `invalid-name`, `not-finished`, `no-fingerprint`, `inputs-hash-too-long`, `path-invalid`,
     `path-absolute`, `path-escapes`, `too-many-artifacts`, `too-many-inputs`, `no-script`,
     `no-commit-clean-tree`, `bad-commit`, `too-many-tests`. The checks run in that order, per item."""
@@ -466,6 +469,11 @@ def build_export(record: RunRecord, project: str, file_id: str | None = None) ->
         run["params"] = record.params
     if record.seed is not None:
         run["seed"] = record.seed
+    if root is not None and record.in_git and commit is not None:
+        from . import implementations as impls
+        behind = impls.find_for_run(Path(root), record.producer_id, commit, implementation_records)
+        if behind is not None:
+            run["implementation"] = impls.export_block(behind)
 
     fp: dict = {"producerId": record.producer_id, "inputsHash": inputs_hash,
                 "outputsHash": {k: v for k, v in record.outputs_hash.items() if k in declared},
@@ -503,9 +511,9 @@ def encode_export(export: dict) -> str:
     return json.dumps(export, indent=4, ensure_ascii=False) + "\n"
 
 
-def export_text(record: RunRecord, project: str, file_id: str | None = None) -> str:
+def export_text(record: RunRecord, project: str, file_id: str | None = None, root: str | os.PathLike | None = None) -> str:
     """The export's text, refused with `too-large` over `MAX_EXPORT_BYTES` bytes."""
-    export = build_export(record, project, file_id)
+    export = build_export(record, project, file_id, root)
     text = encode_export(export)
     size = len(text.encode("utf-8"))
     if size > MAX_EXPORT_BYTES:
@@ -513,9 +521,9 @@ def export_text(record: RunRecord, project: str, file_id: str | None = None) -> 
     return text
 
 
-def write_export(record: RunRecord, project: str, exports_dir: str | os.PathLike) -> Path:
+def write_export(record: RunRecord, project: str, exports_dir: str | os.PathLike, root: str | os.PathLike | None = None) -> Path:
     """Writes `<exports_dir>/<run id>.json` and returns its path."""
-    text = export_text(record, project)
+    text = export_text(record, project, root=root)
     path = Path(exports_dir) / f"{record.run_id}.json"
     atomic_write(path, text)
     return path

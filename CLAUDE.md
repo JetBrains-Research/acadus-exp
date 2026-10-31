@@ -26,6 +26,7 @@ uv lock                                     # after changing dependencies; commi
 - `docs/` and `README.md` feed `site/build.py`; add a new page to its `PAGES` list.
 - `src/acadus_exp/manifest.py`, `compute.py`, `interfaces.py`, `registry.py`, `runners.py`: see `docs/architecture.md`. The manifest reader mirrors the plugin's v1 parser and messages; do not change a v1 message without checking the plugin.
 - `src/acadus_exp/runs.py`, `runstore.py`, `codeship.py`, `checks.py`, `hosts/`, `schedulers/`, `environments/`: the run pipeline, see `docs/running.md` and `docs/remote.md` (Slurm, Apptainer, modules). `ExpError` lives in `errors.py`.
+- `src/acadus_exp/implementations.py`, `schema/implementation-1.schema.json`: the reader of `.acadus/implementations/<id>.json` (the plugin writes it) and the match that puts `run.implementation` into exports, see `docs/implementations.md`. `schema/acadus-experiment-bundle-1.schema.json` is the bundle manifest's schema.
 - `src/acadus_exp/experiment.py`, `sweep.py`, `aggregate.py`, `bundle.py`, `experiment_cmds.py`: experiments, see `docs/experiments.md`. `sweep.submit_array` runs an experiment's runs as one Slurm job array (`schedulers/slurm.py`, `runs.ArrayBatch`). `schema/experiment-1.schema.json` is the experiment file's schema.
 - Entry point groups (registered in `pyproject.toml`, and listed in `registry.BUILTINS`): `acadus_exp.runners`, `acadus_exp.hosts`, `acadus_exp.schedulers`, `acadus_exp.environments`, `acadus_exp.trackers`.
 

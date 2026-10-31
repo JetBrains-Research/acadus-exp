@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "implementation-1.schema.json",
+  "title": "Implementation record, .acadus/implementations/<id>.json, format acadus-implementation/1",
+  "description": "What an agent built for a plan: the branch, the commits, the producers it added or changed, and the checks it ended with. The Acadus plugin writes the file and commits it; acadus-exp reads it to tell a run's export which implementation is behind its producer. The file name is <id>.json. Keys the format does not name are allowed and ignored.",
+  "type": "object",
+  "required": ["format", "id", "plan", "idea", "agent", "branch", "base_commit", "head_commit", "producers", "checks", "state", "created_at", "ended_at"],
+  "properties": {
+    "format": { "const": "acadus-implementation/1" },
+    "id": { "$ref": "#/$defs/implementationId" },
+    "plan": { "$ref": "#/$defs/name" },
+    "idea": {
+      "type": "object",
+      "required": ["idea", "version"],
+      "properties": {
+        "kb": { "type": ["string", "null"], "pattern": "^kb-[0-9a-hjkmnp-tv-z]{26}$" },
+        "idea": { "type": "string", "pattern": "^idea-[a-z0-9-]+-[a-z2-7]{6}$" },
+        "version": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "agent": {
+      "type": "object",
+      "required": ["job_id", "engine", "model"],
+      "properties": {
+        "job_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "engine": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "model": { "type": ["string", "null"], "maxLength": 128 }
+      }
+    },
+    "branch": { "type": "string", "minLength": 1, "maxLength": 255 },
+    "base_commit": { "$ref": "#/$defs/commit" },
+    "head_commit": { "oneOf": [{ "$ref": "#/$defs/commit" }, { "type": "null" }] },
+    "producers": { "type": "array", "maxItems": 100, "items": { "$ref": "#/$defs/name" } },
+    "checks": {
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "required": ["check", "status"],
+        "properties": {
+          "check": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "status": { "enum": ["passed", "failed", "skipped"] },
+          "message": { "type": ["string", "null"], "maxLength": 2000 }
+        }
+      }
+    },
+    "suggestions": { "type": "array", "maxItems": 100, "items": { "type": "string", "minLength": 1, "maxLength": 200 } },
+    "state": { "enum": ["running", "done", "failed", "abandoned"] },
+    "created_at": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "ended_at": { "type": ["string", "null"], "maxLength": 64 }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "state": { "const": "done" } } },
+      "then": { "properties": { "head_commit": { "$ref": "#/$defs/commit" }, "ended_at": { "type": "string", "minLength": 1 } } }
+    },
+    {
+      "if": { "properties": { "state": { "const": "running" } } },
+      "then": { "properties": { "ended_at": { "type": "null" } } }
+    }
+  ],
+  "$defs": {
+    "name": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:+-]{0,127}$" },
+    "implementationId": { "type": "string", "pattern": "^impl-[a-z0-9-]+-[a-z0-9]{6}$", "maxLength": 128 },
+    "commit": { "type": "string", "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$" }
+  }
+}
