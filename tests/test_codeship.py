@@ -10,6 +10,7 @@ import pytest
 import fakehost
 from acadus_exp import codeship, fingerprint
 from acadus_exp.errors import ExpError
+from acadus_exp.interfaces import RunResult
 from acadus_exp.schedulers.direct import HELPER_SOURCE
 
 
@@ -173,27 +174,104 @@ def test_a_stale_lock_is_taken_over(host, tmp_path):
     assert warnings and "dead run" in warnings[0] and (lock / "owner").read_text().strip() == "new run"
 
 
-def test_two_threads_never_hold_the_lock_together(host, tmp_path):
+def test_threads_never_hold_the_lock_together(host, tmp_path):
+    """Eight threads take the lock in turn. Nothing here depends on how long a step takes: a holder yields the
+    processor a fixed number of times, and a waiter yields instead of sleeping."""
     parent = str(tmp_path / "w" / "proj")
-    inside, overlap, errors = [], [], []
+    guard = threading.Lock()
+    inside, overlap, errors, entered = set(), [], [], []
 
     def worker(name):
         try:
-            lock = codeship.acquire_lock(host, parent, name, sleep=lambda s: time.sleep(0.01))
+            lock = codeship.acquire_lock(host, parent, name, sleep=lambda s: time.sleep(0), wait=1e9)
         except Exception as e:  # noqa: BLE001
-            errors.append(e)
+            errors.append(repr(e))
             return
-        inside.append(name)
-        if len(inside) > 1:
-            overlap.append(name)
-        time.sleep(0.05)
-        inside.remove(name)
-        codeship.release_lock(host, lock)
+        with guard:
+            if inside:
+                overlap.append((name, set(inside)))
+            inside.add(name)
+            entered.append(name)
+        for _ in range(200):
+            time.sleep(0)
+        with guard:
+            inside.discard(name)
+        codeship.release_lock(host, lock, name)
 
-    threads = [threading.Thread(target=worker, args=(f"w{i}",)) for i in range(4)]
+    threads = [threading.Thread(target=worker, args=(f"w{i}",)) for i in range(8)]
     [t.start() for t in threads]
     [t.join() for t in threads]
-    assert overlap == [] and errors == []
+    assert errors == [] and overlap == [] and sorted(entered) == sorted(f"w{i}" for i in range(8))
+    assert not (Path(parent) / codeship.LOCK_NAME).exists()
+
+
+class ScriptedProbe:
+    """Wraps a host and answers the lock's `mkdir` and probe commands from a script, so a race that needs an exact
+    interleaving happens every time. `script` holds `contended` (mkdir fails, the probe finds the holder),
+    `vanished` (mkdir fails, then the holder is gone before the probe), or `free` (mkdir runs for real)."""
+
+    def __init__(self, host, lock, script):
+        self.host, self.lock, self.script, self.pending = host, lock, list(script), None
+
+    def __getattr__(self, name):
+        return getattr(self.host, name)
+
+    def run(self, argv, **kw):
+        if argv[:1] == ["mkdir"] and argv[-1] == self.lock:
+            self.pending = self.script.pop(0) if self.script else "free"
+            if self.pending == "free":
+                return self.host.run(argv, **kw)
+            return RunResult(1, "", "mkdir: cannot create directory: File exists")
+        if argv[:2] == ["sh", "-c"] and "-d" in argv[2] and self.pending:
+            if self.pending == "vanished":
+                return RunResult(9, "", "")
+            return RunResult(0, "someone\n--\n", "")
+        return self.host.run(argv, **kw)
+
+
+def test_losing_the_race_many_times_in_a_row_is_not_an_error(host, tmp_path):
+    parent = str(tmp_path / "w" / "proj")
+    lock = str(Path(parent) / codeship.LOCK_NAME)
+    # Four lost races, a sighting of the holder, four more lost races: eight in all. The lock used to count them
+    # across the whole wait and fail the run at the sixth.
+    script = ["vanished"] * 4 + ["contended"] + ["vanished"] * 4
+    got = codeship.acquire_lock(ScriptedProbe(host, lock, script), parent, "me", sleep=lambda s: None)
+    assert got == lock and (Path(lock) / "owner").read_text().strip() == "me"
+
+
+def test_a_lock_that_cannot_be_created_still_fails(host, tmp_path):
+    parent = str(tmp_path / "w" / "proj")
+    lock = str(Path(parent) / codeship.LOCK_NAME)
+    with pytest.raises(ExpError) as e:
+        codeship.acquire_lock(ScriptedProbe(host, lock, ["vanished"] * 50), parent, "me", sleep=lambda s: None)
+    assert e.value.extra["code"] == "sync-failed"
+
+
+def test_a_fresh_lock_is_not_taken_over_on_a_stale_verdict(host, tmp_path):
+    """Another run may have replaced the stale lock between our probe and our removal; the removal tests the age again."""
+    parent = str(tmp_path / "w" / "proj")
+    held = Path(codeship.acquire_lock(host, parent, "fresh holder"))
+
+    class Stale(ScriptedProbe):
+        def run(self, argv, **kw):
+            if argv[:2] == ["sh", "-c"] and "-d" in argv[2]:
+                return RunResult(0, "old holder\n--\n" + str(held) + "\n", "")  # the probe's verdict is out of date
+            return super().run(argv, **kw)
+
+    with pytest.raises(ExpError) as e:
+        codeship.acquire_lock(Stale(host, str(held), []), parent, "me", wait=2, sleep=lambda s: None)
+    assert e.value.extra["code"] == "sync-lock-held"
+    assert held.is_dir() and (held / "owner").read_text().strip() == "fresh holder"
+
+
+def test_a_late_release_leaves_the_lock_of_the_new_holder(host, tmp_path):
+    parent = str(tmp_path / "w" / "proj")
+    lock = codeship.acquire_lock(host, parent, "first")
+    (Path(lock) / "owner").write_text("second\n")  # the first run's lock was taken over and the second run holds it
+    codeship.release_lock(host, lock, "first")
+    assert Path(lock).is_dir()
+    codeship.release_lock(host, lock, "second")
+    assert not Path(lock).exists()
 
 
 def test_previous_code_is_the_newest_complete_copy(host, tmp_path):

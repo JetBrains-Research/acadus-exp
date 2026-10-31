@@ -111,7 +111,13 @@ def test_signal_stops_the_process_group_and_records_cancelled(py, tmp_path, sig)
     s = status(tmp_path / "r")
     assert s["state"] == "cancelled" and s["cancelled"] is True
     assert [h["state"] for h in s["state_history"]] == ["running", "cancelled"]
-    time.sleep(0.3)
+    deadline = time.time() + 20
+    while time.time() < deadline:
+        try:
+            os.kill(grandchild, 0)
+        except ProcessLookupError:
+            break
+        time.sleep(0.05)
     with pytest.raises(ProcessLookupError):
         os.kill(grandchild, 0)
 
@@ -119,10 +125,11 @@ def test_signal_stops_the_process_group_and_records_cancelled(py, tmp_path, sig)
 def test_stubborn_command_is_killed_after_the_grace_period(py, tmp_path):
     code = "import signal,time;signal.signal(signal.SIGTERM,signal.SIG_IGN);print('ready',flush=True);time.sleep(60)"
     p = subprocess.Popen([py, str(HELPER), "--run-dir", str(tmp_path / "r"), "--grace", "1", "--", sys.executable, "-c", code])
-    deadline = time.time() + 10
-    while time.time() < deadline and not (tmp_path / "r" / "stdout.log").exists():
-        time.sleep(0.05)
-    time.sleep(1.0)
+    deadline = time.time() + 30
+    log = tmp_path / "r" / "stdout.log"
+    while time.time() < deadline and not (log.exists() and "ready" in log.read_text()):
+        time.sleep(0.05)  # "ready" is printed after the command ignores SIGTERM
+    assert "ready" in log.read_text()
     p.send_signal(signal.SIGTERM)
     p.wait(timeout=20)
     s = status(tmp_path / "r")
@@ -205,29 +212,31 @@ def test_helper_is_old_python_clean():
         assert not isinstance(node, ast.AnnAssign)
 
 
+WAIT_FOR_GO = "import os,time\nwhile not os.path.exists('go'):\n    time.sleep(0.02)\nopen('done','w').write('x')\n"
+
+
 def test_detach_returns_the_pid_at_once_and_the_run_goes_on(py, tmp_path):
-    r = helper(py, "--run-dir", "run", "--cwd", str(tmp_path), "--detach", "--",
-               sys.executable, "-c", "import time;time.sleep(1.5);open('done','w').write('x')", cwd=tmp_path)
+    r = helper(py, "--run-dir", "run", "--cwd", str(tmp_path), "--detach", "--", sys.executable, "-c", WAIT_FOR_GO, cwd=tmp_path, timeout=60)
     assert r.returncode == 0, r.stderr
     pid = json.loads(r.stdout.strip().splitlines()[-1])["helper_pid"]
     assert pid != os.getpid()
     os.kill(pid, 0)  # alive after the starter has exited
-    assert not (tmp_path / "done").exists()
-    deadline = time.time() + 20
+    assert not (tmp_path / "done").exists()  # the command waits for the file `go`
+    (tmp_path / "go").write_text("")
+    deadline = time.time() + 60
     while time.time() < deadline and not (tmp_path / "done").exists():
-        time.sleep(0.1)
+        time.sleep(0.05)
     assert (tmp_path / "done").exists()
-    deadline = time.time() + 10
+    deadline = time.time() + 60
     while time.time() < deadline and status(tmp_path / "run")["state"] == "running":
-        time.sleep(0.1)
+        time.sleep(0.05)
     assert status(tmp_path / "run")["state"] == "finished"
     assert status(tmp_path / "run")["helper_pid"] == pid
 
 
 def test_detach_closes_the_standard_streams(py, tmp_path):
-    """A caller that reads the pipes to the end must not wait for the run."""
-    start = time.time()
-    r = helper(py, "--run-dir", "run", "--cwd", str(tmp_path), "--detach", "--", sys.executable, "-c", "import time;time.sleep(3)", cwd=tmp_path, timeout=2.5)
-    assert r.returncode == 0 and time.time() - start < 2.5
+    """A caller that reads the pipes to the end must not wait for the run: the command here ends only when the test says so."""
+    r = helper(py, "--run-dir", "run", "--cwd", str(tmp_path), "--detach", "--", sys.executable, "-c", WAIT_FOR_GO, cwd=tmp_path, timeout=60)
+    assert r.returncode == 0 and not (tmp_path / "done").exists()
     pid = json.loads(r.stdout.strip().splitlines()[-1])["helper_pid"]
     os.kill(pid, signal.SIGTERM)

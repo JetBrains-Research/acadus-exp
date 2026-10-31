@@ -36,6 +36,9 @@ os.makedirs("marks", exist_ok=True)
 rid = os.environ["ACADUS_RUN_ID"]
 open(f"marks/{rid}.start", "w").write(str(time.time()))
 time.sleep(float(os.environ["ACADUS_PARAM_SLEEP"]))
+deadline = time.time() + 120
+while len([n for n in os.listdir("marks") if n.endswith(".start")]) < int(os.environ.get("ACADUS_PARAM_BARRIER", "0")) and time.time() < deadline:
+    time.sleep(0.02)  # wait until that many runs have started, so overlapping runs overlap whatever the machine's speed
 open(f"marks/{rid}.end", "w").write(str(time.time()))
 if seed == int(os.environ["ACADUS_PARAM_FAIL_SEED"]):
     sys.exit(3)
@@ -68,6 +71,11 @@ def sw(exp):
     exp.write(".gitignore", ".acadus/runs/\n.acadus/jobs/\n.acadus/work/\nout.json\nmarks/\n.acadus/experiments/sweep/\n.acadus/exports/\n")
     exp.commit_all()
     return exp
+
+
+def declare_barrier(exp):
+    """Adds the parameter `barrier` to the producer: a run waits until that many runs have started."""
+    exp.manifest(MANIFEST.replace("  sleep: {default: 0.0, type: float}\n", "  sleep: {default: 0.0, type: float}\n      barrier: {default: 0, type: int}\n", 1))
 
 
 def exp_records(exp, experiment_id="sweep"):
@@ -183,13 +191,24 @@ def test_budget_runs_stops_new_runs(sw, capsys):
     assert out["status"] == "success" and out["stopped"] == "budget-runs" and out["counts"]["finished"] == 5
 
 
-def test_budget_hours_cancels_what_is_running(sw, capsys):
+def test_budget_hours_cancels_what_is_running(sw, capsys, monkeypatch):
     sw.write(".acadus/experiments/sweep.yaml", GRID.replace("grid: {lr: [0.1, 0.2], depth: [2, 3]}", "grid: {lr: [0.1, 0.2], sleep: [30]}")
-             .replace("max_runs: 100", "max_runs: 100, max_hours: 0.0006"))
+             .replace("max_runs: 100", "max_runs: 100, max_hours: 1"))
     sw.commit_all()
-    t0 = time.time()
+    real = time
+
+    class Clock:
+        """The wall clock, which jumps two hours once the first run has started, so the budget ends with a run in progress."""
+
+        def __getattr__(self, name):
+            return getattr(real, name)
+
+        def time(self):
+            started = any((sw.root / "marks").glob("*.start")) if (sw.root / "marks").is_dir() else False
+            return real.time() + (7200 if started else 0)
+
+    monkeypatch.setattr(sweep, "time", Clock())
     code, out = run_cli(capsys, "experiment", "run", "sweep")
-    assert time.time() - t0 < 25
     assert code == 1 and out["stopped"] == "budget-hours"
     assert out["counts"]["cancelled"] == 1 and out["counts"]["pending"] == 3 and out["counts"]["finished"] == 0
     assert [r["state"] for r in exp_records(sw)] == ["cancelled"]
@@ -198,7 +217,8 @@ def test_budget_hours_cancels_what_is_running(sw, capsys):
 
 def test_concurrency_runs_in_parallel_up_to_the_limit(sw, capsys, monkeypatch):
     monkeypatch.setattr(sweep, "isolated", lambda target: True)
-    sw.write(".acadus/experiments/sweep.yaml", GRID.replace("grid: {lr: [0.1, 0.2], depth: [2, 3]}", "grid: {lr: [0.1, 0.2, 0.3], sleep: [1.0]}")
+    declare_barrier(sw)
+    sw.write(".acadus/experiments/sweep.yaml", GRID.replace("grid: {lr: [0.1, 0.2], depth: [2, 3]}", "grid: {lr: [0.1, 0.2, 0.3], barrier: [3]}")
              .replace("seeds: [0, 1]", "seeds: [0, 1]\nconcurrency: 3"))
     sw.commit_all()
     code, out = run_cli(capsys, "experiment", "run", "sweep")
@@ -210,7 +230,8 @@ def test_concurrency_runs_in_parallel_up_to_the_limit(sw, capsys, monkeypatch):
 
 def test_concurrency_never_exceeds_the_limit_of_two(sw, capsys, monkeypatch):
     monkeypatch.setattr(sweep, "isolated", lambda target: True)
-    sw.write(".acadus/experiments/sweep.yaml", GRID.replace("grid: {lr: [0.1, 0.2], depth: [2, 3]}", "grid: {lr: [0.1, 0.2, 0.3], sleep: [0.8]}")
+    declare_barrier(sw)
+    sw.write(".acadus/experiments/sweep.yaml", GRID.replace("grid: {lr: [0.1, 0.2], depth: [2, 3]}", "grid: {lr: [0.1, 0.2, 0.3], barrier: [2]}")
              .replace("seeds: [0, 1]", "seeds: [0, 1]\nconcurrency: 2"))
     sw.commit_all()
     code, out = run_cli(capsys, "experiment", "run", "sweep")

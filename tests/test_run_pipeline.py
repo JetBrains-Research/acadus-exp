@@ -278,10 +278,8 @@ def test_detach_returns_at_once_and_a_second_run_of_the_producer_is_refused(exp,
 def test_a_second_run_waits_for_its_turn(exp, capsys, monkeypatch):
     exp.write("scripts/sleepy.py", "import time\ntime.sleep(1.5)\n")
     code, first = run_cli(capsys, "run", "sleepy", "--detach")
-    start = time.time()
     code, second = run_cli(capsys, "run", "sleepy")
     assert code == 0 and second["state"] == "finished" and second["run_id"] != first["run_id"]
-    assert time.time() - start > 0.8
     assert exp.record(first["run_id"])["state"] == "finished"  # finalized by the waiting run
     assert exp.record(first["run_id"])["ended_at"] <= exp.record(second["run_id"])["started_at"]
 
@@ -363,13 +361,14 @@ def test_a_failed_submit_leaves_no_job_and_no_lock(exp, capsys, monkeypatch):
 # --- detach, status, cancel ---------------------------------------------------------------------
 
 def test_a_detached_run_is_finalized_by_status(exp, capsys):
-    exp.write("scripts/sleepy.py", "import time\ntime.sleep(1)\nprint('done')\n")
+    exp.write("scripts/sleepy.py", "import os, time\nwhile not os.path.exists('go'):\n    time.sleep(0.02)\nprint('done')\n")  # ends when the test creates `go`
     code, started = run_cli(capsys, "run", "sleepy", "--detach")
     run_id = started["run_id"]
     code, st = run_cli(capsys, "status", run_id)
     assert st["state"] == "running" and st["active"] is True and "inputs_hash" not in st
     assert exp.record(run_id)["state"] == "running"
-    wait_until(lambda: run_cli(capsys, "status", run_id)[1]["state"] != "running", 30)
+    (exp.root / "go").write_text("")
+    wait_until(lambda: run_cli(capsys, "status", run_id)[1]["state"] != "running", 60)
     code, st = run_cli(capsys, "status", run_id)
     assert st["state"] == "finished" and st["active"] is False and st["inputs_hash"]
     assert exp.record(run_id)["stdout_hash"]
@@ -427,7 +426,8 @@ def test_cancel_escalates_for_a_command_that_ignores_sigterm(exp, capsys, monkey
     monkeypatch.setenv("IGNORE_TERM", "1")
     run_id = run_cli(capsys, "run", "sleepy", "--detach")[1]["run_id"]
     wait_until(lambda: status_of(exp, run_id).get("state") == "running")
-    time.sleep(0.5)
+    log = Path(active_job(exp, run_id)["run_dir"]) / "stdout.log"
+    wait_until(lambda: log.exists() and "started" in log.read_text())  # printed after the command ignores SIGTERM
     start = time.time()
     code, out = run_cli(capsys, "cancel", run_id)
     assert out["state"] == "cancelled" and time.time() - start < 20

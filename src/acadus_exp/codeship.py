@@ -192,17 +192,24 @@ def acquire_lock(host, parent: str, owner: str, *, wait: float = LOCK_WAIT, slee
             host.run(["sh", "-c", 'printf "%s\\n" "$2" > "$1/owner"', "sh", lock, owner])
             return lock
         probe = host.run(["sh", "-c", '[ -d "$1" ] || exit 9; cat "$1/owner" 2>/dev/null | head -n 1; echo "--"; find "$1" -maxdepth 0 -mmin +"$2"', "sh", lock, str(STALE_MINUTES)])
-        if probe.returncode == 9:  # the holder finished between our two commands; try again, but not forever
+        if probe.returncode == 9:  # the holder finished between our two commands; try again
+            # Losing this race to another waiter is normal under contention, so only an unbroken streak of
+            # vanished locks (mkdir failing for another reason, such as permissions) is an error.
             vanished += 1
             if vanished > 5:
                 raise _fail(f"cannot create the sync lock {lock}", res)
             continue
+        vanished = 0
         holder, _, old = probe.stdout.partition("--\n")
         if old.strip():
-            host.run(["rm", "-rf", lock])
-            if warnings is not None:
-                warnings.append(f"took over a sync lock that had been held for more than {STALE_MINUTES} minutes ({holder.strip() or 'unknown holder'})")
-            continue
+            # Re-test the age and move the lock aside in one shell, so a lock that another run created after our
+            # probe is not removed. The rename is atomic, so two waiters never both take over the same lock.
+            took = host.run(["sh", "-c", '[ -n "$(find "$1" -maxdepth 0 -mmin +"$2" 2>/dev/null)" ] && mv "$1" "$1.stale.$$" 2>/dev/null '
+                                         '&& rm -rf "$1.stale.$$"', "sh", lock, str(STALE_MINUTES)])
+            if took.returncode == 0:
+                if warnings is not None:
+                    warnings.append(f"took over a sync lock that had been held for more than {STALE_MINUTES} minutes ({holder.strip() or 'unknown holder'})")
+                continue
         if waited >= wait:
             raise ExpError(f"another sync into {parent} has held the lock {LOCK_NAME} for {wait:g} s ({holder.strip() or 'unknown holder'}); try again, or remove the lock directory if no run is syncing", code="sync-lock-held")
         if not announced:
@@ -212,9 +219,14 @@ def acquire_lock(host, parent: str, owner: str, *, wait: float = LOCK_WAIT, slee
         waited += 1.0
 
 
-def release_lock(host, lock: str) -> None:
+def release_lock(host, lock: str, owner: str | None = None) -> None:
+    """Removes the lock. With `owner`, only a lock that still names that owner goes, so a release that comes after
+    another run took the lock over leaves the new holder's lock alone."""
     try:
-        host.run(["rm", "-rf", lock])
+        if owner is None:
+            host.run(["rm", "-rf", lock])
+        else:
+            host.run(["sh", "-c", '[ "$(head -n 1 "$1/owner" 2>/dev/null)" = "$2" ] && rm -rf "$1"', "sh", lock, owner])
     except HostError:
         pass
 
@@ -276,7 +288,8 @@ def ship_code(host, req: ShipRequest, *, progress: Callable[[str], None] = lambd
         out.code_dir = _clone(host, root, repo, prefix, req, code_root)
     else:
         parent = posixpath.dirname(req.run_dir)
-        lock = acquire_lock(host, parent, f"{req.run_id} on {os.uname().nodename}", wait=req.lock_wait, sleep=sleep, progress=progress, warnings=warnings)
+        owner = f"{req.run_id} on {os.uname().nodename}"
+        lock = acquire_lock(host, parent, owner, wait=req.lock_wait, sleep=sleep, progress=progress, warnings=warnings)
         try:
             previous = previous_code(host, parent, req.run_id)
             with tempfile.TemporaryDirectory(prefix="acadus-stage-") as tmp:
@@ -297,7 +310,7 @@ def ship_code(host, req: ShipRequest, *, progress: Callable[[str], None] = lambd
                     raise ExpError(f"cannot copy the code to the host: {e}", code=getattr(e, "code", None) or "sync-failed") from e
             out.linked_from = previous
         finally:
-            release_lock(host, lock)
+            release_lock(host, lock, owner)
 
     _link_data(host, out.code_dir, req.data, warnings)
     folders = sorted({posixpath.dirname(posixpath.normpath(a)) for a in req.artifact_paths if not posixpath.isabs(a)} - {"", "."})
