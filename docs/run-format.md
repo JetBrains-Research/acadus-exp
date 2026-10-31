@@ -468,7 +468,7 @@ seconds (default 10), send SIGKILL, and record `cancelled`. `--timeout` does the
 same and records `failed` with `timed_out`. After the command ends the helper
 sends SIGKILL to what is left of a cancelled group. `--detach` moves the helper into a new
 session (double fork, standard streams on `/dev/null`) and prints `{"helper_pid": N}` before the
-starting process exits, so the run survives it (not available on Windows). `--hash-files` prints a JSON
+starting process exits, so the run survives it (not available on Windows). The pid is printed once `status.json` records `running` and the signal handlers are in place. `--hash-files` prints a JSON
 object from each path to its hash, or null for a path that is not a regular
 file (or, with `--since-ms`, was modified earlier). The hashes equal
 `acadus_exp.fingerprint.hash_file`.

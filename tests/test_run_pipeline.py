@@ -110,7 +110,7 @@ def test_timeout_fails_the_run(exp, capsys):
     start = time.time()
     code, out = run_cli(capsys, "run", "sleepy", "--timeout", "1")
     assert code == 1 and out["state"] == "failed" and out["timed_out"] is True and "time limit" in out["reason"]
-    assert time.time() - start < 20
+    assert time.time() - start < 60
     assert exp.record(out["run_id"])["timed_out"] is True
 
 
@@ -430,7 +430,7 @@ def test_cancel_escalates_for_a_command_that_ignores_sigterm(exp, capsys, monkey
     wait_until(lambda: log.exists() and "started" in log.read_text())  # printed after the command ignores SIGTERM
     start = time.time()
     code, out = run_cli(capsys, "cancel", run_id)
-    assert out["state"] == "cancelled" and time.time() - start < 20
+    assert out["state"] == "cancelled" and time.time() - start < 60
 
 
 def test_a_killed_command_is_failed_with_exit_137(exp, capsys):

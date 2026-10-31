@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- The host helper's `--detach` prints `{"helper_pid": N}` only after the daemon has recorded the state `running` in `status.json` and installed its signal handlers. Before, the pid could be printed while the daemon had not yet written `status.json`, so a reader that acted at once (or a `SIGTERM` that arrived before the handlers) saw a missing file or an unrecorded kill. A daemon that ends before it is ready makes the starter print `could not detach` and exit 1.
+- Tests: the detach tests check the first status without polling, and the timing windows in the helper and other tests wait on conditions with long deadlines.
+
 ## 0.2.0 (2026-10-31)
 
 ### MLflow tracker

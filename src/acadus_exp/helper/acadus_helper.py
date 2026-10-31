@@ -20,7 +20,8 @@ and hashes both. SIGTERM and SIGINT stop the command's process group and record
 
 `--detach` first moves the helper into a new session (double fork, standard streams on
 /dev/null) and prints `{"helper_pid": N}` before the original process exits, so the run survives
-the end of the process that started it. It is not available on Windows.
+the end of the process that started it. The pid is printed once `status.json` records the
+state `running` and the signal handlers are in place. It is not available on Windows.
 
 Hash files on their own::
 
@@ -130,9 +131,14 @@ def _kill_group(proc, sig):
         pass
 
 
+_ready_fd = None
+
+
 def detach():
     """Becomes a daemon (new session, standard streams on /dev/null). In the process that was
-    started, returns the daemon's pid after it exists; in the daemon, returns None."""
+    started, waits until the daemon calls `ready()` and returns its pid (0 if it ended first);
+    in the daemon, returns None."""
+    global _ready_fd
     r, w = os.pipe()
     pid = os.fork()
     if pid > 0:
@@ -148,17 +154,29 @@ def detach():
         return int(data) if data.strip() else 0
     os.close(r)
     os.setsid()
-    pid2 = os.fork()
-    if pid2 > 0:
-        os.write(w, str(pid2).encode("ascii"))
+    if os.fork() > 0:
         os._exit(0)
-    os.close(w)
     devnull = os.open(os.devnull, os.O_RDWR)
     for fd in (0, 1, 2):
         os.dup2(devnull, fd)
     if devnull > 2:
         os.close(devnull)
+    _ready_fd = w
     return None
+
+
+def ready():
+    """In a detached daemon, tells the starter that the run is recorded (status.json exists and
+    the signal handlers are in place), so the pid it prints can be used at once. Does nothing
+    otherwise, and a second call does nothing."""
+    global _ready_fd
+    fd, _ready_fd = _ready_fd, None
+    if fd is None:
+        return
+    try:
+        os.write(fd, str(os.getpid()).encode("ascii"))
+    finally:
+        os.close(fd)
 
 
 def run(args, argv):
@@ -203,6 +221,7 @@ def run(args, argv):
             return 127
         status.move("running", pid=proc.pid, helper_pid=os.getpid(), started_at=now_iso(started_ms),
                     started_at_ms=started_ms)
+        ready()
         timed_out = False
         terminated_at = None
         killed = False
@@ -289,7 +308,10 @@ def main(argv=None):
                 return 1
             sys.stdout.write(json.dumps({"helper_pid": pid}) + "\n")
             return 0
-    return run(args, command)
+    try:
+        return run(args, command)
+    finally:
+        ready()  # a run that ended before it started still lets the starter go
 
 
 if __name__ == "__main__":

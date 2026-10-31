@@ -37,6 +37,9 @@ rid = os.environ["ACADUS_RUN_ID"]
 open(f"marks/{rid}.start", "w").write(str(time.time()))
 time.sleep(float(os.environ["ACADUS_PARAM_SLEEP"]))
 deadline = time.time() + 120
+hold = os.environ.get("ACADUS_TEST_HOLD")  # a file that the test creates to let the runs end
+while hold and not os.path.exists(hold) and time.time() < deadline:
+    time.sleep(0.02)
 while len([n for n in os.listdir("marks") if n.endswith(".start")]) < int(os.environ.get("ACADUS_PARAM_BARRIER", "0")) and time.time() < deadline:
     time.sleep(0.02)  # wait until that many runs have started, so overlapping runs overlap whatever the machine's speed
 open(f"marks/{rid}.end", "w").write(str(time.time()))
@@ -331,8 +334,10 @@ def wait_until(predicate, timeout=40):
     raise AssertionError("timed out")
 
 
-def test_detach_and_status_work_across_processes(sw, capsys):
-    sw.write(".acadus/experiments/sweep.yaml", GRID.replace("grid: {lr: [0.1, 0.2], depth: [2, 3]}", "grid: {lr: [0.1], sleep: [0.6]}"))
+def test_detach_and_status_work_across_processes(sw, capsys, monkeypatch, tmp_path):
+    hold = tmp_path / "hold"
+    monkeypatch.setenv("ACADUS_TEST_HOLD", str(hold))  # the runs wait for this file, so the driver is alive however slow the machine is
+    sw.write(".acadus/experiments/sweep.yaml", GRID.replace("grid: {lr: [0.1, 0.2], depth: [2, 3]}", "grid: {lr: [0.1], sleep: [0]}"))
     sw.commit_all()
     code, out = run_cli(capsys, "experiment", "run", "sweep", "--detach")
     assert code == 0 and out["detached"] and out["driver"]["alive"] and out["pid"] != os.getpid()
@@ -340,6 +345,7 @@ def test_detach_and_status_work_across_processes(sw, capsys):
     assert again["code"] == "experiment-busy"
     code, st = run_cli(capsys, "experiment", "status", "sweep")
     assert st["state"] == "running" and st["driver"]["pid"] == out["pid"]
+    hold.write_text("")
     final = wait_until(lambda: (lambda s: s if s["state"] != "running" else None)(run_cli(capsys, "experiment", "status", "sweep")[1]))
     assert final["state"] == "complete" and final["counts"]["finished"] == 2
     assert not (sw.root / ".acadus" / "experiments" / "sweep.lock").exists()

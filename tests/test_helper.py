@@ -85,7 +85,7 @@ def test_command_that_cannot_start(py, tmp_path):
 def test_status_is_running_while_the_command_runs(py, tmp_path):
     p = subprocess.Popen([py, str(HELPER), "--run-dir", str(tmp_path / "r"), "--", sys.executable, "-c", "import time;time.sleep(30)"])
     try:
-        deadline = time.time() + 10
+        deadline = time.time() + 60
         while time.time() < deadline and not (tmp_path / "r" / "status.json").exists():
             time.sleep(0.05)
         s = status(tmp_path / "r")
@@ -93,7 +93,7 @@ def test_status_is_running_while_the_command_runs(py, tmp_path):
         os.kill(s["pid"], 0)  # the command is alive
     finally:
         p.send_signal(signal.SIGTERM)
-        p.wait(timeout=20)
+        p.wait(timeout=60)
 
 
 @pytest.mark.parametrize("sig", [signal.SIGTERM, signal.SIGINT])
@@ -101,13 +101,15 @@ def test_signal_stops_the_process_group_and_records_cancelled(py, tmp_path, sig)
     marker = tmp_path / "child.pid"
     code = f"import os,subprocess,sys,time;c=subprocess.Popen([sys.executable,'-c','import time;time.sleep(60)']);open({str(marker)!r},'w').write(str(c.pid));time.sleep(60)"
     p = subprocess.Popen([py, str(HELPER), "--run-dir", str(tmp_path / "r"), "--grace", "2", "--", sys.executable, "-c", code])
-    deadline = time.time() + 10
-    while time.time() < deadline and not marker.exists():
+    deadline = time.time() + 60
+    while time.time() < deadline and not (marker.exists() and marker.read_text().strip()):  # the file is created before its content
         time.sleep(0.05)
-    assert marker.exists()
+    assert marker.read_text().strip()
     grandchild = int(marker.read_text())
+    while time.time() < deadline and not (tmp_path / "r" / "status.json").exists():  # the helper records `running` after it started the command
+        time.sleep(0.05)
     p.send_signal(sig)
-    assert p.wait(timeout=20) != 0
+    assert p.wait(timeout=60) != 0
     s = status(tmp_path / "r")
     assert s["state"] == "cancelled" and s["cancelled"] is True
     assert [h["state"] for h in s["state_history"]] == ["running", "cancelled"]
@@ -131,7 +133,7 @@ def test_stubborn_command_is_killed_after_the_grace_period(py, tmp_path):
         time.sleep(0.05)  # "ready" is printed after the command ignores SIGTERM
     assert "ready" in log.read_text()
     p.send_signal(signal.SIGTERM)
-    p.wait(timeout=20)
+    p.wait(timeout=60)
     s = status(tmp_path / "r")
     assert s["state"] == "cancelled" and s.get("signal") == signal.SIGKILL
 
@@ -221,6 +223,9 @@ def test_detach_returns_the_pid_at_once_and_the_run_goes_on(py, tmp_path):
     pid = json.loads(r.stdout.strip().splitlines()[-1])["helper_pid"]
     assert pid != os.getpid()
     os.kill(pid, 0)  # alive after the starter has exited
+    # the pid is printed only once the run is recorded, so no polling is needed for the first state
+    first = status(tmp_path / "run")
+    assert first["state"] == "running" and first["helper_pid"] == pid
     assert not (tmp_path / "done").exists()  # the command waits for the file `go`
     (tmp_path / "go").write_text("")
     deadline = time.time() + 60
@@ -240,3 +245,7 @@ def test_detach_closes_the_standard_streams(py, tmp_path):
     assert r.returncode == 0 and not (tmp_path / "done").exists()
     pid = json.loads(r.stdout.strip().splitlines()[-1])["helper_pid"]
     os.kill(pid, signal.SIGTERM)
+    deadline = time.time() + 60
+    while time.time() < deadline and status(tmp_path / "run")["state"] == "running":
+        time.sleep(0.05)
+    assert status(tmp_path / "run")["state"] == "cancelled"  # the handler was in place when the pid was printed
