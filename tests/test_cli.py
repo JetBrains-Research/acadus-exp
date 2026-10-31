@@ -123,3 +123,46 @@ def test_emit_manifest_failures(capsys, tmp_path):
 def test_console_entry_points_run_as_modules():
     proc = subprocess.run([sys.executable, "-m", "acadus_exp", "--version"], capture_output=True, text=True)
     assert proc.returncode == 0 and proc.stdout.startswith("acadus-exp ")
+
+
+def _seed_run(project, **kw):
+    import json as _json
+
+    from _fixtures import cases
+
+    rec = {c["name"]: c for c in cases("exports")}["v2-remote"]["record"] if not kw else kw
+    runs = project / ".acadus" / "runs"
+    runs.mkdir(parents=True, exist_ok=True)
+    (runs / f"{rec['run_id']}.json").write_text(_json.dumps(rec))
+    return rec["run_id"]
+
+
+def test_export_writes_the_run_export(capsys, project):
+    run_id = _seed_run(project)
+    (project / ".acadus" / "manifest.yaml").write_text("project: my-paper\nproducers: []\n")
+    code, out, res = run(capsys, "-q", "export", run_id)
+    assert code == 0 and res["format"] == "acadus-run/2"
+    exported = json.loads((project / ".acadus" / "exports" / f"{run_id}.json").read_text())
+    assert exported["project"] == "my-paper" and exported["run"]["run_id"] == run_id
+
+
+def test_export_uses_the_folder_name_without_a_manifest(capsys, project):
+    run_id = _seed_run(project)
+    code, out, res = run(capsys, "export", run_id)
+    assert code == 0
+    assert json.loads((project / ".acadus" / "exports" / f"{run_id}.json").read_text())["project"] == "proj"
+
+
+def test_export_refusal_reports_the_code(capsys, project):
+    from _fixtures import cases
+    rec = {c["name"]: c for c in cases("exports")}["v2-remote"]["record"]
+    rec = {**rec, "script": "/home/u/x.py"}
+    run_id = _seed_run(project, **rec)
+    code, out, res = run(capsys, "export", run_id)
+    assert code == 1 and res["status"] == "failure" and res["code"] == "path-absolute"
+    assert not (project / ".acadus" / "exports").exists()
+
+
+def test_export_unknown_run_and_bad_id(capsys, project):
+    assert run(capsys, "export", "nope")[2]["code"] == "run-not-found"
+    assert run(capsys, "export", "bad id")[2]["code"] == "invalid-name"

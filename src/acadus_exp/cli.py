@@ -18,7 +18,11 @@ TOOLS = ("ssh", "rsync", "git", "docker", "podman", "apptainer", "sbatch")
 
 
 class ExpError(Exception):
-    """A failure to report as `{"status": "failure", "reason": ...}`."""
+    """A failure to report as `{"status": "failure", "reason": ...}`, with `extra` keys added."""
+
+    def __init__(self, message: str, **extra):
+        super().__init__(message)
+        self.extra = extra
 
 
 def say(text: str = "") -> None:
@@ -80,6 +84,47 @@ def cmd_emit_manifest(args) -> dict:
     return {"status": "success", **res}
 
 
+def cmd_export(args) -> dict:
+    """Writes `.acadus/exports/<run id>.json` (acadus-run/2) for a finished run."""
+    from pathlib import Path
+
+    import yaml
+
+    from . import runformat
+
+    root = _project(args)
+    if root is None:
+        raise ExpError("no project found (no .acadus/ folder at or above here)")
+    if not runformat.NAME.match(args.run):
+        raise ExpError(f"'{args.run}' is not a run id (letters, digits, and . _ : + -)", code="invalid-name")
+    found = None
+    for path in sorted((root / ".acadus" / "runs").glob("*.json")):
+        try:
+            record = runformat.read_record(path)
+        except runformat.RecordError:
+            continue
+        if path.stem == args.run or record.run_id == args.run:
+            found = record
+            break
+    if found is None:
+        raise ExpError(f"No run '{args.run}' in .acadus/runs. A run id is the name of its .json file.", code="run-not-found")
+    name = root.name
+    manifest = root / ".acadus" / "manifest.yaml"
+    if manifest.is_file():
+        try:
+            declared = (yaml.safe_load(manifest.read_text(encoding="utf-8")) or {}).get("project")
+        except (yaml.YAMLError, AttributeError):
+            declared = None
+        if isinstance(declared, str) and declared.strip():
+            name = declared
+    try:
+        out = runformat.write_export(found, name, Path(root) / ".acadus" / "exports")
+    except runformat.ExportRefused as e:
+        raise ExpError(str(e), code=e.code) from e
+    say(f"wrote {out}")
+    return {"status": "success", "export": str(out), "run_id": found.run_id, "format": runformat.EXPORT_FORMAT}
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="acadus-exp", description="Run a project's experiments and record every run as provenance.")
     p.add_argument("--project", help="project root (default: nearest directory with .acadus/, from ACADUS_PROJECT_ROOT or the working directory)")
@@ -98,6 +143,10 @@ def build_parser() -> argparse.ArgumentParser:
                        help="merge the run records in .acadus/runs/ into .acadus/manifest.yaml")
     e.add_argument("project_root", nargs="?", help="project root (default: --project, else the nearest project, else the working directory)")
     e.set_defaults(func=cmd_emit_manifest)
+
+    x = sub.add_parser("export", parents=[common], help="write the acadus-run/2 export of a finished run into .acadus/exports/")
+    x.add_argument("run", help="run id (the name of its .json file in .acadus/runs/)")
+    x.set_defaults(func=cmd_export)
     return p
 
 
@@ -108,7 +157,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         result = args.func(args)
     except ExpError as e:
-        return emit({"status": "failure", "reason": str(e)})
+        return emit({"status": "failure", "reason": str(e), **e.extra})
     except KeyboardInterrupt:
         return emit({"status": "failure", "reason": "interrupted"})
     return emit(result if isinstance(result, dict) else {"status": "success"})
