@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### The local run pipeline
+
+- `acadus-exp run PRODUCER [--target] [--param k=v] [--seed] [--wait | --detach] [--timeout] [--no-wait-lock]`, `status [RUN]`, `logs RUN [--follow] [--stderr]`, `cancel RUN`, `runs [--producer] [--state] [--limit]`, and `targets check [NAME]`. Their JSON is documented in `docs/cli.md`, and `docs/running.md` is the new page on running a producer locally (run directory, states, logs, cancel, locks, what is recorded).
+- Host `local` (`run`, `put`, `get`, `exists`), scheduler `direct` (a detached host helper per job; state, exit code, and hashes from `status.json`; `lost` when the helper dies without a final state; SIGTERM, then SIGKILL after a grace period, for `cancel`), and the environments `bare`, `venv`, and `uv` (`uv run --frozen` with a lock), all built in and registered as entry points.
+- A run takes a per-producer lock (waits by default, `--no-wait-lock` fails at once, `--detach` never waits; stale locks are taken over), claims its run id, records `queued` then `running`, and is finalized by `run --wait` or by the first `status`, `runs`, `logs`, or `cancel` that sees the job ended: logs copied to `.acadus/runs/<run id>.out` and `.err`, outputs hash, inputs hash, and the final record written atomically. Ctrl-C or SIGTERM of `run --wait` cancels the job.
+- Job handles live in `.acadus/jobs/` and run directories in `.acadus/work/` unless the target sets `workdir`; both are created with a `.gitignore` of `*`.
+- The host helper gained `--detach`, which starts the run in a new session and prints its process id.
+- `JobSpec` gained optional `code_dir`, `artifacts`, and `timeout`; environments may offer `code_dir`, `project_python()`, and `check()`. `Target.from_dict` and the spec `from_dict` methods read back what `to_dict` wrote.
+- `interfaces.JobState` and the lifecycle constants of `runformat` are one definition.
+- `acadus_exp.artifact` writes no run record when `ACADUS_RUN_ID` is set, since `acadus-exp run` writes it.
+- `ExpError` moved to `acadus_exp.errors` (still importable from `acadus_exp.cli`). The `slow` pytest marker is registered.
+
 ### The run format
 
 - `docs/run-format.md` specifies run record v2 (every field with its type, requirement, meaning, and default), the lifecycle (`queued`, `running`, `finished`, `failed`, `cancelled`, `lost`) and its transitions, run ids, the fingerprint rules written so that a second implementation reproduces them byte for byte, the `acadus-run/2` export, and how a version 1 record is read. It replaces the interpreter path in the inputs hash with an environment identity, and adds params and the seed.

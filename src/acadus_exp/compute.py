@@ -71,6 +71,11 @@ class HostSpec:
         out.update(self.options)
         return out
 
+    @classmethod
+    def from_dict(cls, d: Mapping[str, Any]) -> HostSpec:
+        rest = {k: v for k, v in d.items() if k not in ("kind", "ssh", "user", "port")}
+        return cls(d["kind"], d.get("ssh"), d.get("user"), d.get("port"), rest)
+
 
 @dataclass(frozen=True)
 class SchedulerSpec:
@@ -79,6 +84,10 @@ class SchedulerSpec:
 
     def to_dict(self) -> dict:
         return {"kind": self.kind, **_plain(self.options)}
+
+    @classmethod
+    def from_dict(cls, d: Mapping[str, Any]) -> SchedulerSpec:
+        return cls(d["kind"], {k: v for k, v in d.items() if k != "kind"})
 
 
 @dataclass(frozen=True)
@@ -92,6 +101,11 @@ class EnvSpec:
         if self.inner is not None:
             out["inner"] = self.inner.to_dict()
         return out
+
+    @classmethod
+    def from_dict(cls, d: Mapping[str, Any]) -> EnvSpec:
+        inner = d.get("inner")
+        return cls(d["kind"], {k: v for k, v in d.items() if k not in ("kind", "inner")}, cls.from_dict(inner) if inner else None)
 
 
 @dataclass(frozen=True)
@@ -127,6 +141,13 @@ class Target:
         if self.shared_acknowledged:
             out["shared_acknowledged"] = True
         return out
+
+    @classmethod
+    def from_dict(cls, d: Mapping[str, Any]) -> Target:
+        """The target `to_dict` wrote (a job file keeps it, so a later `status` does not need the configuration)."""
+        return cls(d["name"], HostSpec.from_dict(d["host"]), SchedulerSpec.from_dict(d["scheduler"]), EnvSpec.from_dict(d["env"]),
+                   d.get("workdir"), d.get("code", "shared"), tuple(d.get("setup", ())), tuple(d.get("env_vars", ())),
+                   dict(d.get("data", {})), d.get("shared_path"), bool(d.get("shared_acknowledged", False)))
 
 
 def _plain(value: Any) -> Any:

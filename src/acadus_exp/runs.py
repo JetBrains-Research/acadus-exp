@@ -1,0 +1,602 @@
+"""The run pipeline: start a producer on a target, track the job, and finalize its record.
+
+`start_run` resolves the producer, parameters, and target, takes the producer's lock, claims a run
+id, writes the record in `queued`, submits the job through the scheduler, and moves the record to
+`running`. `reconcile` asks the scheduler for the job's state and, when the job has ended, writes
+the final record: state, exit code, log hashes from `status.json`, copied logs, the outputs hash, and
+the inputs hash. `status`, `runs`, and `wait_run` all go through it, so a detached run is finalized by
+whichever command looks at it first. See `docs/running.md`.
+"""
+from __future__ import annotations
+
+import os
+import posixpath
+import time
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from . import fingerprint, runformat, runstore
+from .compute import ComputeConfig, EnvSpec, HostSpec, SchedulerSpec, Target
+from .errors import ExpError
+from .interfaces import AcadusExpPluginError, Command, JobError, JobHandle, JobSpec, JobState
+from .manifest import ParamError, Producer, resolve_params
+from .problems import errors as error_problems
+
+TERMINAL = runformat.TERMINAL
+ACTIVE = ("queued", "running")
+GRACE_ENV = "ACADUS_EXP_GRACE"
+IMPLICIT_TARGET = Target("local", HostSpec("local"), SchedulerSpec("direct"), EnvSpec("bare"), None, "shared")
+
+
+def grace_seconds() -> float | None:
+    """The grace period between SIGTERM and SIGKILL, from `ACADUS_EXP_GRACE` (default: the helper's 10 s)."""
+    raw = os.environ.get(GRACE_ENV)
+    try:
+        value = float(raw) if raw else None
+    except ValueError:
+        return None
+    return value if value is not None and value >= 0 else None
+
+
+# Backends ----------------------------------------------------------------------------------
+
+@dataclass
+class Backend:
+    target: Target
+    host: Any
+    scheduler: Any
+    env: Any
+    code_dir: str
+
+
+def _registry_get(reg, interface: str, kind: str):
+    try:
+        return reg.get(interface, kind)
+    except KeyError as e:
+        raise ExpError(f"{e.args[0]}. This version builds the local pipeline: host local, scheduler direct, environments bare, venv, and uv.", code="not-available") from e
+
+
+def build_backend(reg, target: Target, root: Path) -> Backend:
+    host_cls = _registry_get(reg, "host", target.host.kind)
+    sched_cls = _registry_get(reg, "scheduler", target.scheduler.kind)
+    env_cls = _registry_get(reg, "environment", target.env.kind)
+    if target.code != "shared":
+        raise ExpError(f"target '{target.name}' uses code: {target.code}, which is not built yet; use code: shared (the project folder itself is the working directory)", code="not-available")
+    host = host_cls(target.host)
+    grace = grace_seconds()
+    try:
+        scheduler = sched_cls(target.scheduler, host, grace=grace) if grace is not None else sched_cls(target.scheduler, host)
+    except TypeError:
+        scheduler = sched_cls(target.scheduler, host)
+    env = env_cls(target.env, host)
+    env.code_dir = str(root)
+    return Backend(target, host, scheduler, env, str(root))
+
+
+def resolve_target(cfg: ComputeConfig, producer: Producer, name: str | None) -> Target:
+    """`--target`, else the producer's `target`, else the configured `default`, else the implicit `local`
+    target (host local, scheduler direct, environment bare with `python3`)."""
+    chosen = name or producer.target or cfg.default
+    if chosen is None:
+        return IMPLICIT_TARGET
+    entry = cfg.targets.get(chosen)
+    if entry is None:
+        if chosen == IMPLICIT_TARGET.name and not name and not cfg.targets:
+            return IMPLICIT_TARGET
+        defined = ", ".join(cfg.targets) or "none"
+        raise ExpError(f"no target named '{chosen}' (defined: {defined})", code="unknown-target")
+    if entry.target is None:
+        problems = [p.message for p in error_problems(entry.problems)]
+        raise ExpError(f"target '{chosen}' is invalid: {'; '.join(problems)}", code="invalid-target", problems=problems)
+    return entry.target
+
+
+# Small helpers -----------------------------------------------------------------------------
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _iso_ms(ms: int) -> str:
+    return runformat.iso(datetime.fromtimestamp(ms / 1000.0, timezone.utc))
+
+
+def identity_record(kind: str, ident: Mapping[str, str | None]) -> dict:
+    """The record's `environment_identity` from an environment's `identity()` map."""
+    pairs = {"python": ident.get("interpreter_version") or "unknown"}
+    if ident.get("lockfile_hash"):
+        pairs["lock"] = ident["lockfile_hash"]
+    out: dict = {"kind": kind, "identity": fingerprint.identity_string(pairs)}
+    details = {k: v for k, v in ident.items() if k not in ("interpreter_version", "lockfile_hash") and v}
+    if not ident.get("interpreter_version") and "problem" not in details:
+        details["problem"] = "the Python version could not be determined"
+    if details:
+        out["details"] = details
+    return out
+
+
+def _fp_artifacts(producer: Producer) -> list[fingerprint.ArtifactDecl]:
+    return [fingerprint.ArtifactDecl(a.id, a.kind, a.path, a.selector, a.format) for a in producer.artifacts]
+
+
+def target_record(target: Target) -> dict:
+    d = target.to_dict()
+    return {"name": target.name, "host": d["host"], "scheduler": d["scheduler"], "environment": d["env"]}
+
+
+def summary(record: runformat.RunRecord, root: Path | None = None) -> dict:
+    """The fields of a record that every command prints, under the record's own names."""
+    out: dict = {"run_id": record.run_id, "producer_id": record.producer_id, "state": record.state,
+                 "runner": record.runner, "record_version": record.read_version}
+    if record.exit_code is not None:
+        out["exit_code"] = record.exit_code
+    if record.target and record.target.get("name"):
+        out["target"] = record.target["name"]
+    for name in ("job_id", "timestamp", "started_at", "ended_at", "duration_ms", "params", "seed", "inputs_hash",
+                 "produced_at_commit", "patch_hash", "stdout_file", "stderr_file"):
+        value = getattr(record, name)
+        if value not in (None, {}):
+            out[name] = value
+    out["timed_out"] = record.timed_out
+    out["cancelled"] = record.cancelled
+    out["outputs_hash"] = dict(record.outputs_hash)
+    out["produced_dirty"] = record.produced_dirty
+    out["in_git"] = record.in_git
+    if root is not None:
+        out["record"] = str(runstore.record_path(root, record.run_id))
+    return out
+
+
+# Starting a run ----------------------------------------------------------------------------
+
+@dataclass
+class Started:
+    record: runformat.RunRecord
+    warnings: list[str]
+
+
+def _preflight(backend: Backend, producer: Producer, command: Command) -> None:
+    host, code_dir = backend.host, backend.code_dir
+    cwd = posixpath.join(code_dir, command.cwd) if command.cwd else code_dir
+    if not host.exists(cwd):
+        raise ExpError(f"the working directory '{command.cwd}' of producer '{producer.id}' does not exist (looked for {cwd})", code="cwd-missing")
+    if producer.run.kind == "python":
+        script = producer.run.options["script"]
+        full = script if posixpath.isabs(script) else posixpath.join(cwd, script)
+        if not host.exists(full):
+            raise ExpError(f"the script '{script}' of producer '{producer.id}' does not exist (looked for {full})", code="script-missing")
+        interpreter = command.argv[0]
+        own = getattr(backend.env, "project_python", None)
+        if "/" in interpreter and not (own and interpreter == own()):  # the environment reports its own interpreter's absence
+            path = interpreter if posixpath.isabs(interpreter) else posixpath.join(cwd, interpreter)
+            if not host.exists(path):
+                raise ExpError(f"the interpreter '{interpreter}' of producer '{producer.id}' does not exist (looked for {path})", code="interpreter-missing")
+
+
+def _acquire_lock(root: Path, producer_id: str, reg, *, wait: bool, progress: Callable[[str], None], sleep: Callable[[float], None]) -> None:
+    announced = False
+    while True:
+        if runstore.try_lock(root, producer_id):
+            return
+        info = runstore.read_lock(root, producer_id)
+        if info is None:
+            continue
+        if _lock_is_stale(root, producer_id, info, reg):
+            runstore.remove_lock(root, producer_id)
+            continue
+        holder = info.get("run_id")
+        if not wait:
+            who = f"run {holder}" if holder else "another acadus-exp command that is starting a run"
+            raise ExpError(f"producer '{producer_id}' is busy: {who} holds its lock (runs of one producer take turns)", code="lock-held", holder=holder)
+        if not announced:
+            progress(f"producer '{producer_id}' is busy ({holder or 'starting'}); waiting for its turn")
+            announced = True
+        sleep(0.5)
+
+
+def _lock_is_stale(root: Path, producer_id: str, info: dict, reg) -> bool:
+    """A lock is stale when the run it names has ended (finalizing it as a side effect) or its owner died before submitting."""
+    holder = info.get("run_id")
+    if not info or (holder is None and "pid" not in info):
+        return info.get("_age", 0) > 5  # created and never filled in
+    if holder is None:
+        return not runstore.pid_alive(info.get("pid"))
+    try:
+        rec = reconcile(root, holder, reg)
+    except (ExpError, JobError, AcadusExpPluginError):
+        return False  # cannot tell; do not steal the lock
+    if rec is None:
+        return not runstore.pid_alive(info.get("pid"))
+    if runstore.load_job(root, holder) is None:
+        if rec.state in ACTIVE:
+            return not runstore.pid_alive(info.get("pid"))
+        return True
+    return rec.state not in ACTIVE
+
+
+def start_run(root: Path, producer_id: str, *, reg, manifest, cfg: ComputeConfig, target_name: str | None = None,
+              overrides: Mapping[str, Any] | None = None, seed: int | None = None, timeout: float | None = None,
+              wait_lock: bool = True, progress: Callable[[str], None] = lambda m: None,
+              sleep: Callable[[float], None] = time.sleep) -> Started:
+    root = Path(root)
+    producer = manifest.producer(producer_id)
+    if producer is None:
+        known = ", ".join(p.id for p in manifest.producers) or "none"
+        raise ExpError(f"no producer '{producer_id}' in the manifest (producers: {known})", code="unknown-producer")
+    if not runformat.NAME.match(producer.id):
+        raise ExpError(f"producer id '{producer.id}' cannot name a run (letters, digits, and . _ : + -, starting with a letter or digit)", code="invalid-producer")
+    try:
+        runner = _registry_get(reg, "runner", producer.run.kind)()
+    except ExpError:
+        raise
+    try:
+        params = dict(resolve_params(producer, overrides).values)
+    except ParamError as e:
+        raise ExpError("; ".join(e.problems), code="invalid-params", problems=list(e.problems)) from e
+    if timeout is not None and timeout <= 0:
+        raise ExpError("--timeout must be a positive number of seconds", code="invalid-timeout")
+    target = resolve_target(cfg, producer, target_name)
+    backend = build_backend(reg, target, root)
+    project_python = backend.env.project_python() if hasattr(backend.env, "project_python") else "python3"
+    try:
+        command = runner.command(producer, params, project_python=project_python)
+    except AcadusExpPluginError as e:
+        raise ExpError(str(e), code="runner-error") from e
+    _preflight(backend, producer, command)
+
+    _acquire_lock(root, producer.id, reg, wait=wait_lock, progress=progress, sleep=sleep)
+    run_id: str | None = None
+    submitted = False
+    try:
+        try:
+            ident = backend.env.identity()
+        except AcadusExpPluginError as e:
+            raise ExpError(str(e), code="environment-error") from e
+        if producer.run.kind == "python" and not ident.get("interpreter_version"):
+            raise ExpError(f"cannot run producer '{producer.id}': {ident.get('problem') or 'the interpreter does not run'}", code="interpreter-missing")
+        identity = identity_record(target.env.kind, ident)
+
+        script = producer.script
+        own = ([script] if script else []) + list(producer.inputs) + [a for a in producer.args if not a.startswith("-") and (root / a).exists()]
+        git = fingerprint.inspect_git(root / script if script and not os.path.isabs(script) else (Path(script) if script else root), own, root)
+        warnings: list[str] = []
+        if not git.in_git:
+            warnings.append("the project is not in a git repository; the run records no commit")
+        elif git.dirty:
+            warnings.append("the working tree has changes that no commit holds; the run records a patch hash")
+
+        run_id = runformat.reserve_run_id(runstore.runs_dir(root), producer.id, _now())
+        runstore.set_lock_run(root, producer.id, run_id)
+        run_dir = (posixpath.join(os.path.expanduser(target.workdir), root.name, run_id) if target.workdir
+                   else str(runstore.work_dir(root) / run_id))
+
+        extra_env = {"ACADUS_PROJECT_ROOT": str(root), "ACADUS_RUN_ID": run_id, "ACADUS_PRODUCER_ID": producer.id}
+        if seed is not None:
+            extra_env["ACADUS_SEED"] = str(seed)
+        try:
+            wrapped = backend.env.wrap(command, run_dir=run_dir)
+        except AcadusExpPluginError as e:
+            raise ExpError(str(e), code="environment-error") from e
+        job_command = Command(tuple(wrapped.argv), {**command.env, **extra_env, **wrapped.env}, command.cwd, command.inputs)
+
+        record = runformat.RunRecord.new(run_id, producer.id, "acadus-exp", at=runformat._time_from_run_id(run_id))
+        record.script = script
+        record.inputs = list(producer.inputs)
+        record.artifacts = _fp_artifacts(producer)
+        record.tests = [t.to_dict() for t in producer.tests]
+        record.params = params or None
+        record.seed = seed
+        record.target = target_record(target)
+        record.environment_identity = identity
+        sig = {}
+        if ident.get("interpreter_version"):
+            sig["python_version"] = ident["interpreter_version"]
+        if ident.get("lockfile_hash"):
+            sig["deps_hash"] = ident["lockfile_hash"]
+        record.env_signature = sig or None
+        record.in_git = git.in_git
+        record.produced_at_commit = git.commit
+        record.produced_dirty = git.dirty
+        record.patch_hash = git.patch_hash
+        if git.in_git and git.root is not None:
+            project_repo = fingerprint.repository_root(root)
+            if project_repo is None or project_repo != git.root:
+                rel = os.path.relpath(git.root, root.resolve()).replace(os.sep, "/")
+                record.repo_root = rel or "."
+        record.command = list(wrapped.argv)
+        cwd = posixpath.join(backend.code_dir, command.cwd) if command.cwd else backend.code_dir
+        record.cwd = cwd
+        try:
+            hostname = backend.host.run(["hostname"], timeout=30)
+            record.host_name = hostname.stdout.strip() or None if hostname.returncode == 0 else None
+        except Exception:
+            record.host_name = None
+        runstore.save_run(root, record)
+
+        job: dict[str, Any] = {
+            "run_id": run_id, "producer_id": producer.id, "owner_pid": os.getpid(), "created_at": record.timestamp,
+            "target": target.to_dict(), "run_dir": run_dir, "code_dir": backend.code_dir, "handle": None,
+            "timeout": timeout, "started_ms": None, "cancel_requested_at": None,
+            "producer_decl": {"id": producer.id, "script": script or "", "inputs": list(producer.inputs),
+                              "args": list(producer.args), "env": dict(producer.env)},
+        }
+        runstore.save_job(root, run_id, job)
+        spec = JobSpec(job_command, run_dir, run_id, (*target.setup, *wrapped.prelude), backend.code_dir,
+                       tuple((a.id, a.path) for a in producer.artifacts), timeout)
+        try:
+            handle = backend.scheduler.submit(spec)
+        except (JobError, AcadusExpPluginError) as e:
+            raise ExpError(f"the job did not start: {e}", code="submit-failed") from e
+        submitted = True
+        job["handle"] = handle.to_dict()
+        runstore.save_job(root, run_id, job)
+        record.job_id = handle.job_id
+
+        started_at, started_ms = None, None
+        reader = getattr(backend.scheduler, "read_status", None)
+        for _ in range(60):
+            data = reader(run_dir) if reader else None
+            if data and (data.get("started_at") or data.get("started_at_ms")):
+                started_ms = data.get("started_at_ms")
+                started_at = data.get("started_at") or (_iso_ms(started_ms) if started_ms else None)
+                break
+            sleep(0.05)
+        record.transition("running", at=started_at or runformat.iso(_now()))
+        runstore.save_run(root, record)
+        job["started_ms"] = started_ms or int(runformat.parse_iso(record.started_at).timestamp() * 1000)
+        runstore.save_job(root, run_id, job)
+        return Started(record, warnings)
+    except BaseException as e:
+        if not submitted:
+            _abort_start(root, producer.id, run_id, str(e) if isinstance(e, ExpError) else f"{type(e).__name__}: {e}")
+        raise
+
+
+def _abort_start(root: Path, producer_id: str, run_id: str | None, reason: str) -> None:
+    """A run that never started: its record (if one was written) becomes `failed` with the reason in its `.err`, and the lock is released."""
+    try:
+        if run_id is not None:
+            _fail_unstarted(root, run_id, reason)
+    finally:
+        runstore.release_lock(root, producer_id, run_id)
+        if run_id is None:
+            runstore.release_lock(root, producer_id)
+
+
+def _fail_unstarted(root: Path, run_id: str, reason: str) -> None:
+    rec = runstore.read_run(root, run_id)
+    if rec is None:
+        runstore.record_path(root, run_id).unlink(missing_ok=True)  # only the claim existed
+    elif rec.state in ACTIVE:
+        err = runstore.runs_dir(root) / f"{run_id}.err"
+        err.write_text(f"acadus-exp: the run did not start: {reason}\n", encoding="utf-8")
+        rec.stderr_file = err.name
+        rec.transition("failed")
+        runstore.save_run(root, rec)
+    runstore.delete_job(root, run_id)
+
+
+# Tracking and finalizing -------------------------------------------------------------------
+
+def _backend_for(job: dict, reg, root: Path) -> Backend:
+    return build_backend(reg, Target.from_dict(job["target"]), root)
+
+
+def reconcile(root: Path, run_id: str, reg, warnings: list[str] | None = None) -> runformat.RunRecord | None:
+    """Brings the record of `run_id` up to date with its job and returns it (None when there is no record).
+
+    A run whose job ended is finalized here, and `warnings` (when given) collects what finalizing noticed.
+    A run with no job file is returned as it is."""
+    root = Path(root)
+    rec = runstore.read_run(root, run_id)
+    if rec is None or rec.state in TERMINAL:
+        return rec
+    job = runstore.load_job(root, run_id)
+    if job is None:
+        return rec
+    with runstore.finalize_lock(root, run_id):
+        rec = runstore.read_run(root, run_id)
+        job = runstore.load_job(root, run_id)
+        if rec is None or rec.state in TERMINAL or job is None:
+            return rec
+        if not job.get("handle"):
+            if runstore.pid_alive(job.get("owner_pid")):
+                return rec  # still being submitted by a live process
+            _fail_unstarted(root, run_id, "the process that started it ended before the job was submitted")
+            runstore.release_lock(root, job["producer_id"], run_id)
+            return runstore.read_run(root, run_id)
+        backend = _backend_for(job, reg, root)
+        handle = JobHandle.from_dict(job["handle"])
+        st = backend.scheduler.status(handle)
+        data = backend.scheduler.read_status(handle.run_dir) if hasattr(backend.scheduler, "read_status") else None
+        if st.state in (JobState.QUEUED, JobState.RUNNING):
+            if rec.state == "lost":
+                return rec
+            if st.state is JobState.RUNNING and rec.state == "queued":
+                rec.transition("running", at=(data or {}).get("started_at"))
+                runstore.save_run(root, rec)
+            return rec
+        if st.state is JobState.LOST and not job.get("cancel_requested_at"):
+            if rec.state != "lost":
+                rec.transition("lost")
+                runstore.save_run(root, rec)
+            runstore.release_lock(root, job["producer_id"], run_id)
+            return rec
+        return _finalize(root, rec, job, backend, st, data, warnings)
+
+
+def _finalize(root: Path, rec: runformat.RunRecord, job: dict, backend: Backend, st, data: dict | None,
+              warnings: list[str] | None = None) -> runformat.RunRecord:
+    run_id = rec.run_id
+    data = data or {}
+    state = st.state.value
+    if st.state is JobState.LOST:  # the helper was killed after a cancel request: the request is the outcome
+        state = "cancelled"
+    if rec.state == "queued":
+        rec.transition("running", at=data.get("started_at"))
+    changes: dict[str, Any] = {}
+    if data.get("exit_code") is not None:
+        changes["exit_code"] = data["exit_code"]
+    if data.get("duration_ms") is not None and state != "lost":
+        changes["duration_ms"] = data["duration_ms"]
+    changes["timed_out"] = bool(data.get("timed_out"))
+    for key in ("stdout_hash", "stderr_hash"):
+        if data.get(key):
+            changes[key] = data[key]
+    if state == "failed" and data.get("exit_code") in (None, 0) and not changes["timed_out"]:
+        changes.pop("exit_code", None)
+    if state == "cancelled":
+        changes["timed_out"] = False
+    rec.transition(state, at=data.get("ended_at"), **changes)
+
+    # Logs: copied next to the record, left out when empty.
+    runs = runstore.runs_dir(root)
+    for stream, attr, suffix in (("stdout", "stdout_file", "out"), ("stderr", "stderr_file", "err")):
+        target_file = runs / f"{run_id}.{suffix}"
+        try:
+            backend.host.get(posixpath.join(job["run_dir"], f"{stream}.log"), target_file)
+        except Exception:
+            continue
+        if target_file.stat().st_size == 0:
+            target_file.unlink()
+        else:
+            setattr(rec, attr, target_file.name)
+
+    noticed = _fingerprint_into(root, rec, job, data)
+    if warnings is not None:
+        warnings.extend(noticed)
+    rec.produced_at = runformat.iso()
+    runstore.save_run(root, rec)
+    runstore.delete_job(root, run_id)
+    runstore.release_lock(root, job["producer_id"], run_id)
+    (runstore.acadus_dir(root) / "jobs" / f".{run_id}.final").unlink(missing_ok=True)
+    return rec
+
+
+def _fingerprint_into(root: Path, rec: runformat.RunRecord, job: dict, data: dict) -> list[str]:
+    """Sets `outputs_hash` and `inputs_hash` of an ended run. The files are those of the project folder, which is the
+    code directory of a local target."""
+    warnings: list[str] = []
+    if rec.state == "lost":
+        return warnings
+    code_dir = Path(job["code_dir"])
+    started_ms = data.get("started_at_ms") or job.get("started_ms")
+    helper_hashes = data.get("file_hashes") or {}
+    outputs: dict[str, str] = {}
+    for art in rec.artifacts:
+        reported = helper_hashes.get(art.id)
+        if not reported:
+            continue
+        full = code_dir / art.path
+        try:
+            actual = fingerprint.hash_file(full)
+        except OSError:
+            warnings.append(f"artifact '{art.id}': {art.path} is gone, so it has no hash")
+            continue
+        if actual != reported:
+            warnings.append(f"artifact '{art.id}': {art.path} changed after the run ended, so it has no hash")
+            continue
+        value = fingerprint.output_hash(code_dir, art) if (art.kind == "value" and art.selector is not None) else reported
+        if value:
+            outputs[art.id] = value
+    rec.outputs_hash = outputs
+    if started_ms is None:
+        return warnings
+    if rec.state in TERMINAL:
+        decl = fingerprint.ProducerDecl.from_dict({**job["producer_decl"], "artifacts": []})
+        try:
+            rec.inputs_hash = fingerprint.inputs_hash(code_dir, decl, rec.environment_identity, rec.params or None, rec.seed)
+        except fingerprint.FingerprintError as e:
+            warnings.append(f"no inputs hash: {e}")
+    return warnings
+
+
+# Waiting and cancelling --------------------------------------------------------------------
+
+def wait_run(root: Path, run_id: str, reg, *, sleep: Callable[[float], None] = time.sleep) -> runformat.RunRecord:
+    """Polls until the run is no longer queued or running, and returns its final record."""
+    delay = 0.1
+    while True:
+        rec = reconcile(root, run_id, reg)
+        if rec is None:
+            raise ExpError(f"run '{run_id}' has no record", code="run-not-found")
+        if rec.state not in ACTIVE:
+            return rec
+        sleep(delay)
+        delay = min(delay * 1.5, 0.5)
+
+
+@dataclass
+class CancelResult:
+    record: runformat.RunRecord
+    requested: bool  # a stop request was sent now
+    message: str
+
+
+def cancel_run(root: Path, run_id: str, reg, *, sleep: Callable[[float], None] = time.sleep, patience: float = 5.0,
+               hurry: Callable[[], bool] = lambda: False) -> CancelResult:
+    """Asks the job to stop, waits for the grace period (then kills what is left), and finalizes the record.
+
+    Cancelling a run that has ended does nothing and says so. `hurry()` returning True skips the
+    wait for the grace period (a second Ctrl-C)."""
+    root = Path(root)
+    rec = reconcile(root, run_id, reg)
+    if rec is None:
+        raise ExpError(f"No run '{run_id}' in .acadus/runs.", code="run-not-found")
+    if rec.state in TERMINAL:
+        return CancelResult(rec, False, f"run {run_id} already ended as {rec.state}; nothing to cancel")
+    if rec.state == "lost":
+        return CancelResult(rec, False, f"run {run_id} is lost (its job is gone); there is nothing to stop")
+    job = runstore.load_job(root, run_id)
+    if job is None or not job.get("handle"):
+        raise ExpError(f"run {run_id} has no job to cancel (it is still starting, or its job file is gone)", code="no-job")
+    backend = _backend_for(job, reg, root)
+    handle = JobHandle.from_dict(job["handle"])
+    st = backend.scheduler.status(handle)
+    if st.state.terminal:
+        rec = reconcile(root, run_id, reg) or rec
+        return CancelResult(rec, False, f"run {run_id} ended as {rec.state} before the request; nothing to cancel")
+    job["cancel_requested_at"] = job.get("cancel_requested_at") or runformat.iso()
+    runstore.save_job(root, run_id, job)
+    backend.scheduler.cancel(handle)
+    grace = float(handle.data.get("grace") or 10)
+    deadline = time.monotonic() + grace + patience
+    delay = 0.05
+    while time.monotonic() < deadline and not hurry():
+        if backend.scheduler.status(handle).state.terminal:
+            break
+        sleep(delay)
+        delay = min(delay * 1.5, 0.3)
+    else:
+        if not backend.scheduler.status(handle).state.terminal and hasattr(backend.scheduler, "escalate"):
+            backend.scheduler.escalate(handle)
+            sleep(0.5)
+    rec = reconcile(root, run_id, reg) or rec
+    return CancelResult(rec, True, f"run {run_id} is {rec.state}")
+
+
+# Logs --------------------------------------------------------------------------------------
+
+def read_log(root: Path, rec: runformat.RunRecord, reg, stream: str, offset: int = 0, limit: int | None = None) -> tuple[bytes, int]:
+    """Bytes of a run's log from `offset` and the next offset. A live run reads through its scheduler, an ended one from the
+    copy in `.acadus/runs/`."""
+    root = Path(root)
+    job = runstore.load_job(root, rec.run_id) if rec.state not in TERMINAL else None
+    if job is not None and job.get("handle"):
+        backend = _backend_for(job, reg, root)
+        chunk = backend.scheduler.logs(JobHandle.from_dict(job["handle"]), stream=stream, offset=offset, limit=limit)
+        return chunk.data, chunk.next_offset
+    name = rec.stdout_file if stream == "stdout" else rec.stderr_file
+    if not name:
+        return b"", offset
+    path = runstore.runs_dir(root) / name
+    try:
+        with open(path, "rb") as f:
+            f.seek(offset)
+            data = f.read() if limit is None else f.read(limit)
+    except FileNotFoundError:
+        return b"", offset
+    return data, offset + len(data)

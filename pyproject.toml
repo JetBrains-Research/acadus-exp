@@ -33,10 +33,18 @@ acadus-exp = "acadus_exp.cli:main"
 [project.entry-points."acadus_exp.runners"]       # producer to command
 python = "acadus_exp.runners:PythonRunner"
 command = "acadus_exp.runners:CommandRunner"
-#
-# [project.entry-points."acadus_exp.hosts"]         # where commands run and files go
-# [project.entry-points."acadus_exp.schedulers"]    # how a job starts and is tracked
-# [project.entry-points."acadus_exp.environments"]  # what the command runs inside
+
+[project.entry-points."acadus_exp.hosts"]         # where commands run and files go
+local = "acadus_exp.hosts.local:LocalHost"
+
+[project.entry-points."acadus_exp.schedulers"]    # how a job starts and is tracked
+direct = "acadus_exp.schedulers.direct:DirectScheduler"
+
+[project.entry-points."acadus_exp.environments"]  # what the command runs inside
+bare = "acadus_exp.environments.bare:BareEnvironment"
+venv = "acadus_exp.environments.venv:VenvEnvironment"
+uv = "acadus_exp.environments.uv:UvEnvironment"
+
 # [project.entry-points."acadus_exp.trackers"]      # optional mirrors to MLflow or W&B
 
 [tool.hatch.build.targets.wheel]
@@ -49,3 +57,4 @@ include = ["src", "tests", "fixtures", "docs", "README.md", "LICENSE", "CHANGELO
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+markers = ["slow: takes more than 10 seconds"]

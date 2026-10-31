@@ -76,6 +76,18 @@ This adds each producer whose latest run succeeded to
 `.acadus/manifest.yaml`, or refreshes its script, inputs, and artifacts if the
 manifest already lists it. See [Commands](cli.md#emit-manifest).
 
+## 5. Let acadus-exp run a producer
+
+Declare the producer in `.acadus/manifest.yaml` (version 2) and run it:
+
+```sh
+acadus-exp run train --param lr=0.01
+acadus-exp runs --limit 3
+```
+
+The run is recorded with its parameters, environment, commit, logs, and fingerprint. See
+[Running a producer](running.md).
+
 ## Projects that import `acadus`
 
 Projects set up with the plugin's `acadus-provenance` package import `acadus`.

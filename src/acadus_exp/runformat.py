@@ -17,13 +17,16 @@ from importlib import resources
 from pathlib import Path
 
 from .fingerprint import ArtifactDecl, normalize_commit
+from .interfaces import JobState
 
 SCHEMA_VERSION = 2
 EXPORT_FORMAT = "acadus-run/2"
 MAX_EXPORT_BYTES = 1_000_000
 RUNNERS = ("acadus-exp", "built-in")
-STATES = ("queued", "running", "finished", "failed", "cancelled", "lost")
-TERMINAL = ("finished", "failed", "cancelled")
+# One definition of the states: `interfaces.JobState`. The lifecycle values of a record are its values.
+# `TERMINAL` leaves out `lost`, which a later status file can still move to a final state.
+STATES = tuple(s.value for s in JobState)
+TERMINAL = tuple(s.value for s in JobState if s.terminal and s is not JobState.LOST)
 TRANSITIONS = {
     "queued": ("running", "failed", "cancelled", "lost"),
     "running": ("finished", "failed", "cancelled", "lost"),

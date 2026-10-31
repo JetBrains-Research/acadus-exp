@@ -1,8 +1,10 @@
 # Compute configuration
 
 A target says where and how a producer runs. Targets live in three YAML files, merged key by
-key. This page describes what `acadus-exp targets list` and `targets show` read today.
-Running on a target arrives in later releases.
+key. This page describes what `acadus-exp targets list`, `targets show`, and `targets check` read, and
+what `run` uses of it today: host `local`, scheduler `direct`, the environments `bare`, `venv`, and
+`uv`, and `code: shared` (see [Running a producer](running.md)). The other kinds validate but are
+refused at run time with the code `not-available`.
 
 ## Layers
 
@@ -79,7 +81,7 @@ which `targets check` will verify.
 
 | Kind | Settings |
 |---|---|
-| `bare` | `interpreter` (default: the system one) |
+| `bare` | `interpreter` (default `python3`) |
 | `venv` | `path` (required), `requirements` (project-relative) |
 | `uv` | `python`, `project` (project-relative folder with `pyproject.toml` and `uv.lock`), `frozen` |
 | `conda` | exactly one of `name` and `prefix`; `tool`: `conda`, `mamba`, or `micromamba` |
@@ -90,6 +92,16 @@ which `targets check` will verify.
 `mounts` entries are `SOURCE:/TARGET` or `SOURCE:/TARGET:ro|rw`. `gpus` is `all`, a count, a
 device list, or `false`; for apptainer, a truthy `gpus` means `nv: true`, and the two must
 agree when both are given.
+
+### Built environments and their identity
+
+`bare`, `venv`, and `uv` are built. Each reports an identity of the form `lock=<hash>;python=<version>`
+(the `lock=` part only when known), which enters the run record and the inputs hash
+([Run format](run-format.md#environment-identity)).
+
+- `bare` runs the configured `interpreter`, or `python3`, with nothing around it. Identity: the interpreter's version.
+- `venv` runs `<path>/bin/python` of an existing environment and puts `<path>/bin` first on `PATH`. A missing environment is an error. Identity: the version and the hash of `pip freeze` (or `uv pip freeze` for an environment without pip); the `requirements` file's hash stands in when neither runs.
+- `uv` runs `uv run`. With a `uv.lock` in `project` (default the project root) it runs `uv run --frozen`, so uv installs what the lock says. `frozen: true` makes a missing lock an error. Without a lock, preparing the environment runs plain `uv run`, which resolves the dependencies and writes a `uv.lock` (when there is a `pyproject.toml`); the run is frozen to it and the identity holds its hash. Commit the lock for a reproducible identity. Identity: the hash of `uv.lock` and the Python version that `uv run` uses.
 
 ### Why `modules` is an environment and `setup` also exists
 
@@ -143,8 +155,9 @@ inside `modules`.
 Warnings: `slurm` on a local host, `docker` or `podman` under `slurm`, `modules` on a local
 host, `user` or `port` in the shared project file, a variable that is not set locally.
 
-Checks against a real host (`sbatch` present, daemon access, writable `workdir`) belong to a
-later `targets check`.
+`acadus-exp targets check` runs these static checks and the checks against this machine
+(interpreter, `uv`, virtual environment, writable `workdir`). Checks against a remote host
+(`sbatch` present, daemon access) belong to later releases.
 
 Kinds that a plugin adds through the [registry](architecture.md) are accepted and their
 settings are kept as given, without field checks.

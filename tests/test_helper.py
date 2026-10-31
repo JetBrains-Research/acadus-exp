@@ -203,3 +203,31 @@ def test_helper_is_old_python_clean():
     assert "from __future__" not in text and "match " not in text
     for node in ast.walk(tree):
         assert not isinstance(node, ast.AnnAssign)
+
+
+def test_detach_returns_the_pid_at_once_and_the_run_goes_on(py, tmp_path):
+    r = helper(py, "--run-dir", "run", "--cwd", str(tmp_path), "--detach", "--",
+               sys.executable, "-c", "import time;time.sleep(1.5);open('done','w').write('x')", cwd=tmp_path)
+    assert r.returncode == 0, r.stderr
+    pid = json.loads(r.stdout.strip().splitlines()[-1])["helper_pid"]
+    assert pid != os.getpid()
+    os.kill(pid, 0)  # alive after the starter has exited
+    assert not (tmp_path / "done").exists()
+    deadline = time.time() + 20
+    while time.time() < deadline and not (tmp_path / "done").exists():
+        time.sleep(0.1)
+    assert (tmp_path / "done").exists()
+    deadline = time.time() + 10
+    while time.time() < deadline and status(tmp_path / "run")["state"] == "running":
+        time.sleep(0.1)
+    assert status(tmp_path / "run")["state"] == "finished"
+    assert status(tmp_path / "run")["helper_pid"] == pid
+
+
+def test_detach_closes_the_standard_streams(py, tmp_path):
+    """A caller that reads the pipes to the end must not wait for the run."""
+    start = time.time()
+    r = helper(py, "--run-dir", "run", "--cwd", str(tmp_path), "--detach", "--", sys.executable, "-c", "import time;time.sleep(3)", cwd=tmp_path, timeout=2.5)
+    assert r.returncode == 0 and time.time() - start < 2.5
+    pid = json.loads(r.stdout.strip().splitlines()[-1])["helper_pid"]
+    os.kill(pid, signal.SIGTERM)

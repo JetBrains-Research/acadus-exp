@@ -2,7 +2,7 @@
 
 Guidance for agents working in this repository.
 
-acadus-exp is the experiment runner of Acadus: it runs a project's producers locally or on remote machines and records every run as provenance that the Acadus plugin (`../acadus-plugin`, Kotlin) and acadus-kb (`../acadus-kb`, Python, the style reference) read. The plan is `../acadus-plugin/docs/implementation-experimentation-plan.md`. The scaffold, the artifact helper, `doctor`, `emit-manifest`, `export`, the run format (record v2, fingerprint rules, export, host helper), the manifest reader (versions 1 and 2), the compute configuration, the extension interfaces with the registry, and the `python` and `command` runners exist so far. Do not document features that do not exist.
+acadus-exp is the experiment runner of Acadus: it runs a project's producers locally or on remote machines and records every run as provenance that the Acadus plugin (`../acadus-plugin`, Kotlin) and acadus-kb (`../acadus-kb`, Python, the style reference) read. The plan is `../acadus-plugin/docs/implementation-experimentation-plan.md`. The scaffold, the artifact helper, `doctor`, `emit-manifest`, `export`, the run format (record v2, fingerprint rules, export, host helper), the manifest reader (versions 1 and 2), the compute configuration, the extension interfaces with the registry, the `python` and `command` runners, and the local run pipeline (host `local`, scheduler `direct`, environments `bare`, `venv`, `uv`, and the `run`, `status`, `logs`, `cancel`, `runs`, `targets check` commands) exist so far. Do not document features that do not exist.
 
 ## Commands
 
@@ -25,7 +25,8 @@ uv lock                                     # after changing dependencies; commi
 - `src/acadus/`: the deprecated import shim. It warns on import and re-exports; keep it free of logic.
 - `docs/` and `README.md` feed `site/build.py`; add a new page to its `PAGES` list.
 - `src/acadus_exp/manifest.py`, `compute.py`, `interfaces.py`, `registry.py`, `runners.py`: see `docs/architecture.md`. The manifest reader mirrors the plugin's v1 parser and messages; do not change a v1 message without checking the plugin.
-- Entry point groups (registered in `pyproject.toml`; only runners have built-ins so far): `acadus_exp.runners`, `acadus_exp.hosts`, `acadus_exp.schedulers`, `acadus_exp.environments`, `acadus_exp.trackers`.
+- `src/acadus_exp/runs.py`, `runstore.py`, `checks.py`, `hosts/`, `schedulers/`, `environments/`: the local run pipeline, see `docs/running.md`. `ExpError` lives in `errors.py`.
+- Entry point groups (registered in `pyproject.toml`, and listed in `registry.BUILTINS`): `acadus_exp.runners`, `acadus_exp.hosts`, `acadus_exp.schedulers`, `acadus_exp.environments`, `acadus_exp.trackers`.
 
 ## Conventions
 

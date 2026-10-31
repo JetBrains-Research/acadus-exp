@@ -145,6 +145,8 @@ def _project_root():
 
 
 def _write_run_record(ctx):
+    if os.environ.get("ACADUS_RUN_ID"):
+        return  # `acadus-exp run` started this script and writes the run's record itself
     runs_dir = os.path.join(_project_root(), ".acadus", "runs")
     os.makedirs(runs_dir, exist_ok=True)
     now = datetime.now(timezone.utc)

@@ -25,12 +25,23 @@ GROUPS: dict[str, str] = {
     "tracker": "acadus_exp.trackers",
 }
 
-# Built in to this package: interface to kind to "module:attribute". Implementations of
-# the other interfaces arrive with the pieces that run on hosts.
+# Built in to this package: interface to kind to "module:attribute". The `ssh` host, the `slurm`
+# scheduler, and the other environments arrive with the pieces that need them.
 BUILTINS: dict[str, dict[str, str]] = {
     "runner": {
         "python": "acadus_exp.runners:PythonRunner",
         "command": "acadus_exp.runners:CommandRunner",
+    },
+    "host": {
+        "local": "acadus_exp.hosts.local:LocalHost",
+    },
+    "scheduler": {
+        "direct": "acadus_exp.schedulers.direct:DirectScheduler",
+    },
+    "environment": {
+        "bare": "acadus_exp.environments.bare:BareEnvironment",
+        "venv": "acadus_exp.environments.venv:VenvEnvironment",
+        "uv": "acadus_exp.environments.uv:UvEnvironment",
     },
 }
 

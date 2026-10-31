@@ -131,7 +131,7 @@ def test_doctor_reports_registry_and_problems(project, capsys, monkeypatch):
     code, out = run(capsys, "-q", "doctor")
     assert code == 0 and out["status"] == "success"
     assert out["registry"]["runners"][0]["name"] == "python"
-    assert out["registry"]["hosts"][0]["status"] == "broken"
+    assert [h["status"] for h in out["registry"]["hosts"]] == ["ok", "broken"]
     assert out["api_version"] == 1
     assert out["manifest"]["producers"] == 0 and out["manifest"]["version"] == 2
     msgs = [p["message"] for p in out["problems"]]

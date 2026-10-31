@@ -6,7 +6,7 @@ the nearest folder with an `.acadus/` folder. `--project PATH` or the
 Every command prints one machine-readable JSON line as the last line of its
 output, so scripts and agents can drive it; `-q` prints only that line.
 `--project` and `-q` work before or after the command name. `--version` prints
-the installed version. The exit code is 0 on success and 1 otherwise.
+the installed version. The exit code is 0 when the status is `success`, `ok`, `no-op`, or `nothing-to-do`, and 1 otherwise.
 
 A failure prints `{"status": "failure", "reason": "..."}`.
 
@@ -19,8 +19,14 @@ A failure prints `{"status": "failure", "reason": "..."}`.
 | `manifest migrate [--dry-run]` | Rewrites a version 1 manifest as version 2 |
 | `targets list` | Lists the merged targets with the layer of each key and their problems |
 | `targets show [NAME]` | Prints one resolved target |
+| `targets check [NAME]` | Checks a target against this machine |
+| `run PRODUCER` | Runs a producer on a target and records the run |
+| `status [RUN]` | The state of a run, or of every run in progress |
+| `logs RUN` | Prints a run's stdout or stderr |
+| `cancel RUN` | Stops a run in progress |
+| `runs` | Lists the run records |
 
-More commands arrive with the pieces in [Architecture](architecture.md).
+The run commands are described in [Running a producer](running.md). More commands arrive with the pieces in [Architecture](architecture.md).
 
 ## doctor
 
@@ -140,3 +146,110 @@ Prints the resolved target (`target`), the layer of each key (`layers`), and its
 (`problems`). Without `NAME` it uses `default`. An invalid target gives `failure` with its
 problems. The resolved target holds the names of `env_vars` and never their values. See
 [Compute configuration](configuration.md).
+
+## run
+
+```sh
+acadus-exp run PRODUCER [--target NAME] [--param NAME=VALUE ...] [--seed N]
+               [--wait | --detach] [--timeout SECONDS] [--no-wait-lock]
+```
+
+Runs the producer and, by default, waits for it. `--param` is repeatable and checked against the
+producer's declared parameters. `--seed` is recorded, enters the inputs hash, and reaches the job as
+`ACADUS_SEED`. `--timeout` stops the command after that many seconds and records the run as failed.
+`--detach` returns once the job has started. See [Running a producer](running.md) for the steps, the
+locks, and Ctrl-C.
+
+The JSON line of a run holds the fields of a run summary (below), `warnings` (a list of texts), and
+`detached: true` after `--detach`. `status` is `success` when the run is `finished`. For a `failed`,
+`cancelled`, or `lost` run it is `failure`, with a `reason`, and the exit code is 1. `interrupted: true`
+marks a run that Ctrl-C or SIGTERM cancelled.
+
+```json
+{"status": "success", "run_id": "train-2026-10-31T12-30-45-123", "producer_id": "train",
+ "state": "finished", "runner": "acadus-exp", "record_version": 2, "exit_code": 0, "target": "laptop",
+ "job_id": "48211", "timestamp": "2026-10-31T12:30:45.123Z", "started_at": "...", "ended_at": "...",
+ "duration_ms": 8500, "params": {"lr": 0.01}, "seed": 7, "inputs_hash": "sha256:...",
+ "produced_at_commit": "0123...", "stdout_file": "train-2026-10-31T12-30-45-123.out",
+ "timed_out": false, "cancelled": false, "outputs_hash": {"acc": "sha256:..."},
+ "produced_dirty": false, "in_git": true,
+ "record": "/home/me/proj/.acadus/runs/train-2026-10-31T12-30-45-123.json", "warnings": []}
+```
+
+The run summary uses the record's own field names. Fields with no value are left out (`exit_code`
+while a run is in progress, `stdout_file` for an empty stream). `target` is the target's name,
+`record_version` is 1 or 2 as the file said, and `record` is the path of the record.
+
+A failure before a run exists has no run id and a stable `code`: `unknown-producer`,
+`invalid-producer`, `unknown-target`, `invalid-target` (with `problems`), `invalid-params` (with
+`problems`), `invalid-timeout`, `runner-error`, `cwd-missing`, `script-missing`, `interpreter-missing`,
+`environment-error`, `not-available` (a host, scheduler, environment, or code mode that is not built),
+`lock-held` (with `holder`), and `submit-failed`.
+
+## status
+
+```sh
+acadus-exp status [RUN]
+```
+
+With `RUN`: finalizes the run if its job has ended, then prints `{"status": "success", "active": BOOL,
+...summary, "warnings": [...]}`. An unknown run is a failure with `code: run-not-found`.
+
+Without it: looks at every run that has a job file (running, queued, or lost), finalizes those that
+ended, and prints `{"status": "success", "runs": [summary, ...], "active": N, "problems": [...],
+"warnings": [...]}`. A run that was finalized by this call is listed with its final state, and it is
+gone from the next call. `active` counts the runs that are `queued` or `running`.
+
+## logs
+
+```sh
+acadus-exp logs RUN [--stderr] [--follow] [--offset BYTES] [--limit BYTES]
+```
+
+Prints the log, then the JSON line `{"status": "success", "run_id": ..., "state": ..., "stream":
+"stdout", "next_offset": N}`. With `-q` the text is not printed and the JSON line has it as `text`, so
+a program can read a log in pieces with `--offset` and `--limit`. `--follow` keeps going until the
+run ends (Ctrl-C stops the following and leaves the run alone), and cannot be combined with `-q`.
+
+## cancel
+
+```sh
+acadus-exp cancel RUN
+```
+
+Prints `{"status": "success", "requested": true, "message": ..., ...summary}` after it has stopped a
+run. When the run had already ended (or is lost) it prints `"status": "no-op"` and `"requested": false`
+with the current state, and exits 0. See [Running a producer](running.md#cancelling).
+
+## runs
+
+```sh
+acadus-exp runs [--producer ID] [--state STATE] [--limit N]
+```
+
+Finalizes the detached runs that ended, then lists the records of `.acadus/runs/` (version 1 and 2),
+newest first: `{"status": "success", "runs": [summary, ...], "total": N, "skipped": N, "warnings": [...]}`.
+`total` counts the matches before `--limit` (default 50, `0` for all). `skipped` counts files that are not
+readable records. A version 1 record has `record_version: 1` and `runner: "built-in"`.
+
+## targets check
+
+```sh
+acadus-exp targets check [NAME]
+```
+
+Checks one target (`NAME`, else `default`, else the implicit `local` target) against this machine and
+prints `{"status": "success", "target": NAME, "checks": [...], "failed": N, "warnings": N}`. The
+status is `failure`, with a `reason`, and the exit code 1 when a check failed. Each check is
+`{"check": NAME, "status": "ok" | "warning" | "failed", "message": TEXT}`:
+
+| Check | What it looks at |
+|---|---|
+| `config` | one entry per static problem of the configuration ([Compute configuration](configuration.md#validation)); an invalid target reports these and stops |
+| `host`, `scheduler`, `environment-kind` | the kind is built in this version |
+| `code` | `shared` is built; `sync` and `clone` are not |
+| `workdir`, `records` | the run directory and `.acadus/runs/` accept a new file |
+| `git` | `git` is on `PATH` (a warning when not) |
+| `interpreter` | for `bare`: the interpreter runs and its version |
+| `environment`, `requirements` | for `venv`: the folder, its `bin/python`, and the requirements file |
+| `uv`, `project`, `lock` | for `uv`: `uv` runs, the project folder and `pyproject.toml` exist, `uv.lock` exists (a warning without it, a failure with `frozen: true`) |

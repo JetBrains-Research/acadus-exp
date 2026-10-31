@@ -130,12 +130,19 @@ class JobSpec:
     `command` is already wrapped by the environment. `run_dir` is the host directory of the run
     (`<workdir>/<project>/<run id>/`) and holds the job's files: `stdout`, `stderr`, `exit_code`, and
     whatever the scheduler needs. `name` is a short label for queue listings.
+
+    `code_dir` is the host directory that `command.cwd` and the artifact paths are relative to
+    (None: `run_dir`). `artifacts` lists `(id, path)` pairs, paths relative to `code_dir`, that the
+    host helper hashes when the job wrote them. `timeout` is a limit in seconds for the command, or None.
     """
 
     command: Command
     run_dir: str
     name: str
     setup: tuple[str, ...] = ()
+    code_dir: str | None = None
+    artifacts: tuple[tuple[str, str], ...] = ()
+    timeout: float | None = None
 
 
 @dataclass(frozen=True)
@@ -313,6 +320,13 @@ class Environment(Protocol):
     """What the command runs inside. Group `acadus_exp.environments`. Built in: the eight kinds.
 
     An environment reads its settings from its `EnvSpec` and uses its `Host` only in `identity`.
+
+    Three optional extras, which the built-in environments offer and the caller uses when present:
+    a settable `code_dir` attribute (the host directory that relative paths in the settings resolve
+    against; the caller sets it after construction), `project_python() -> str` (the interpreter
+    that stands for a producer's `interpreter: project`), and `check() -> list[dict]` (cheap
+    checks for `targets check`, each `{"check", "status", "message"}` with `status` one of `ok`,
+    `warning`, `failed`).
     """
 
     kind: ClassVar[str]

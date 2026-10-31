@@ -4,25 +4,21 @@ both drive it."""
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import platform
 import shutil
+import signal
 import sys
+import time
 
-from . import __version__, compute, interfaces, manifest, project, registry
+from . import __version__, compute, interfaces, manifest, project, registry, runs, runstore
+from .errors import ExpError
 from .manifest_emit import ManifestError, merge_run_records
 
 QUIET = False
 
 TOOLS = ("ssh", "rsync", "git", "docker", "podman", "apptainer", "sbatch")
-
-
-class ExpError(Exception):
-    """A failure to report as `{"status": "failure", "reason": ...}`, with `extra` keys added."""
-
-    def __init__(self, message: str, **extra):
-        super().__init__(message)
-        self.extra = extra
 
 
 def say(text: str = "") -> None:
@@ -264,6 +260,259 @@ def cmd_export(args) -> dict:
     return {"status": "success", "export": str(out), "run_id": found.run_id, "format": runformat.EXPORT_FORMAT}
 
 
+def interfaces_states() -> list[str]:
+    return [s.value for s in interfaces.JobState]
+
+
+def _parse_params(items: list[str] | None) -> dict[str, str]:
+    out: dict[str, str] = {}
+    for item in items or []:
+        name, sep, value = item.partition("=")
+        if not sep or not name:
+            raise ExpError(f"--param wants NAME=VALUE, got '{item}'", code="invalid-params")
+        if name in out:
+            raise ExpError(f"--param {name} is given twice", code="invalid-params")
+        out[name] = value
+    return out
+
+
+@contextlib.contextmanager
+def _stop_signals():
+    """SIGINT and SIGTERM raise KeyboardInterrupt for the duration, also when the parent process left SIGINT ignored."""
+    def handler(signum, frame):
+        raise KeyboardInterrupt
+
+    try:
+        old = {sig: signal.signal(sig, handler) for sig in (signal.SIGINT, signal.SIGTERM)}
+    except ValueError:  # not the main thread (an embedding program); it handles its own signals
+        yield
+        return
+    try:
+        yield
+    finally:
+        for sig, previous in old.items():
+            signal.signal(sig, previous)
+
+
+def _reason(rec) -> str:
+    if rec.state == "cancelled":
+        return "the run was cancelled"
+    if rec.timed_out:
+        return "the run exceeded its time limit"
+    if rec.state == "lost":
+        return "the run is lost: its job is gone and its outcome is unknown"
+    if rec.state == "failed":
+        return f"the run failed with exit code {rec.exit_code}" if rec.exit_code is not None else "the run failed"
+    return f"the run is {rec.state}"
+
+
+def _tail(root, rec, stream: str = "stderr", lines: int = 10) -> str:
+    name = rec.stderr_file if stream == "stderr" else rec.stdout_file
+    if not name:
+        return ""
+    try:
+        text = (runstore.runs_dir(root) / name).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+    return "\n".join(text.rstrip("\n").splitlines()[-lines:])
+
+
+def cmd_run(args) -> dict:
+    root = _require_project(args)
+    reg = registry.discover()
+    m = manifest.load_manifest(root, reg.kinds("runner"))
+    if not m.exists:
+        raise ExpError(f"no manifest at {m.path}; a run needs a producer declared in it")
+    if m.producer(args.producer) is None:
+        own = [p.message for p in m.problems if p.scope == args.producer]
+        if own:
+            raise ExpError(f"producer '{args.producer}' is declared but unusable: {'; '.join(own)}", code="invalid-producer", problems=own)
+    cfg = compute.load_config(root, kinds=_kinds(reg))
+    overrides = _parse_params(args.param)
+    warnings: list[str] = []
+    with _stop_signals():
+        started = runs.start_run(root, args.producer, reg=reg, manifest=m, cfg=cfg, target_name=args.target, overrides=overrides,
+                                 seed=args.seed, timeout=args.timeout, wait_lock=not (args.no_wait_lock or args.detach), progress=say)
+        warnings += started.warnings
+        rec = started.record
+        for w in warnings:
+            say(f"warning: {w}")
+        say(f"run {rec.run_id} started on target {(rec.target or {}).get('name')} (job {rec.job_id})")
+        interrupted = False
+        if args.detach:
+            return {"status": "success", "detached": True, **runs.summary(rec, root), "warnings": warnings}
+        try:
+            rec = runs.wait_run(root, rec.run_id, reg)
+        except KeyboardInterrupt:
+            interrupted = True
+            say("interrupted: cancelling the run")
+            try:
+                result = runs.cancel_run(root, rec.run_id, reg)
+            except KeyboardInterrupt:
+                result = runs.cancel_run(root, rec.run_id, reg, hurry=lambda: True)
+            rec = result.record
+        final: list[str] = []
+        rec = runs.reconcile(root, rec.run_id, reg, final) or rec
+        warnings += final
+    out = {"status": "success" if rec.state == "finished" else "failure", **runs.summary(rec, root)}
+    if rec.state != "finished":
+        out["reason"] = _reason(rec)
+        tail = _tail(root, rec)
+        if tail:
+            say("stderr (last lines):\n" + tail)
+    if interrupted:
+        out["interrupted"] = True
+    for w in final:
+        say(f"warning: {w}")
+    out["warnings"] = warnings
+    say(f"run {rec.run_id}: {rec.state}")
+    return out
+
+
+def _context(args):
+    root = _require_project(args)
+    return root, registry.discover()
+
+
+def cmd_status(args) -> dict:
+    root, reg = _context(args)
+    if args.run:
+        warnings: list[str] = []
+        rec = runs.reconcile(root, args.run, reg, warnings) if runformat_name_ok(args.run) else None
+        if rec is None:
+            raise ExpError(f"No run '{args.run}' in .acadus/runs. A run id is the name of its .json file.", code="run-not-found")
+        say(f"{rec.run_id}: {rec.state}")
+        return {"status": "success", "active": rec.state in runs.ACTIVE, **runs.summary(rec, root), "warnings": warnings}
+    out, problems, warnings = [], [], []
+    for run_id in runstore.job_run_ids(root):
+        try:
+            rec = runs.reconcile(root, run_id, reg, warnings)
+        except (ExpError, interfaces.AcadusExpPluginError) as e:
+            problems.append({"run_id": run_id, "message": str(e)})
+            continue
+        if rec is not None:
+            out.append(runs.summary(rec, root))
+            say(f"{rec.run_id}: {rec.state}")
+    if not out:
+        say("no active runs")
+    return {"status": "success", "runs": out, "active": sum(1 for r in out if r["state"] in runs.ACTIVE),
+            "problems": problems, "warnings": warnings}
+
+
+def runformat_name_ok(name: str) -> bool:
+    from . import runformat
+    return bool(runformat.NAME.match(name))
+
+
+def cmd_cancel(args) -> dict:
+    root, reg = _context(args)
+    if not runformat_name_ok(args.run):
+        raise ExpError(f"'{args.run}' is not a run id", code="run-not-found")
+    result = runs.cancel_run(root, args.run, reg)
+    say(result.message)
+    return {"status": "success" if result.requested else "no-op", "message": result.message, "requested": result.requested,
+            **runs.summary(result.record, root)}
+
+
+def cmd_logs(args) -> dict:
+    root, reg = _context(args)
+    if args.follow and QUIET:
+        raise ExpError("--follow prints the log as it grows and cannot be combined with -q", code="invalid-arguments")
+    if not runformat_name_ok(args.run):
+        raise ExpError(f"'{args.run}' is not a run id", code="run-not-found")
+    rec = runs.reconcile(root, args.run, reg)
+    if rec is None:
+        raise ExpError(f"No run '{args.run}' in .acadus/runs. A run id is the name of its .json file.", code="run-not-found")
+    stream = "stderr" if args.stderr else "stdout"
+    offset = args.offset
+    limit = args.limit
+    out = sys.stdout.buffer
+    last = b"\n"
+    interrupted = False
+    collected = b""
+    try:
+        while True:
+            data, offset_next = runs.read_log(root, rec, reg, stream, offset, limit)
+            if data:
+                if QUIET:
+                    collected += data
+                else:
+                    out.write(data)
+                    out.flush()
+                    last = data[-1:]
+            offset = offset_next
+            if not args.follow or (limit is not None and data):
+                break
+            if not data:
+                rec = runs.reconcile(root, rec.run_id, reg) or rec
+                if rec.state not in runs.ACTIVE:
+                    data, offset = runs.read_log(root, rec, reg, stream, offset, limit)
+                    if data:
+                        out.write(data)
+                        out.flush()
+                        last = data[-1:]
+                    break
+                time.sleep(0.3)
+    except KeyboardInterrupt:
+        interrupted = True
+    if not QUIET and last != b"\n":
+        out.write(b"\n")
+        out.flush()
+    res = {"status": "success", "run_id": rec.run_id, "state": rec.state, "stream": stream, "next_offset": offset}
+    if QUIET:
+        res["text"] = collected.decode("utf-8", "replace")
+    if interrupted:
+        res["interrupted"] = True
+    return res
+
+
+def cmd_runs(args) -> dict:
+    root, reg = _context(args)
+    warnings: list[str] = []
+    for run_id in runstore.job_run_ids(root):
+        try:
+            runs.reconcile(root, run_id, reg, warnings)
+        except (ExpError, interfaces.AcadusExpPluginError) as e:
+            warnings.append(f"{run_id}: {e}")
+    records, skipped = runstore.all_records(root)
+    if args.producer:
+        records = [r for r in records if r.producer_id == args.producer]
+    if args.state:
+        records = [r for r in records if r.state == args.state]
+    records.sort(key=lambda r: (r.timestamp or "", r.run_id), reverse=True)
+    total = len(records)
+    if args.limit:
+        records = records[: args.limit]
+    items = [runs.summary(r, root) for r in records]
+    for item in items:
+        say(f"{item['run_id']:<48} {item['state']}")
+    return {"status": "success", "runs": items, "total": total, "skipped": skipped, "warnings": warnings}
+
+
+def cmd_targets_check(args) -> dict:
+    from . import checks
+    root = _require_project(args)
+    reg = registry.discover()
+    cfg = compute.load_config(root, kinds=_kinds(reg))
+    name = args.name or cfg.default
+    if name is None and not cfg.targets:
+        name = runs.IMPLICIT_TARGET.name
+        entry = compute.TargetEntry(name, runs.IMPLICIT_TARGET, [], {})
+    elif name is None:
+        raise ExpError(f"name a target or set 'default' in the configuration (defined: {', '.join(cfg.targets)})", code="unknown-target")
+    else:
+        entry = cfg.targets.get(name)
+        if entry is None:
+            raise ExpError(f"no target named '{name}' (defined: {', '.join(cfg.targets) or 'none'})", code="unknown-target")
+    results = checks.check_target(root, entry, reg)
+    for c in results:
+        say(f"{c['status']:<8} {c['check']:<17} {c['message']}")
+    failed = sum(1 for c in results if c["status"] == "failed")
+    return {"status": "success" if not failed else "failure", "target": name, "checks": results, "failed": failed,
+            "warnings": sum(1 for c in results if c["status"] == "warning"),
+            **({"reason": f"{failed} check{'s' if failed != 1 else ''} failed"} if failed else {})}
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="acadus-exp", description="Run a project's experiments and record every run as provenance.")
     p.add_argument("--project", help="project root (default: nearest directory with .acadus/, from ACADUS_PROJECT_ROOT or the working directory)")
@@ -302,6 +551,43 @@ def build_parser() -> argparse.ArgumentParser:
     ts = tsub.add_parser("show", parents=[common], help="one resolved target")
     ts.add_argument("name", nargs="?", help="the target (default: the configured default)")
     ts.set_defaults(func=cmd_targets_show)
+    tc = tsub.add_parser("check", parents=[common], help="check a target against this machine (interpreter, uv, virtual environment, working directory)")
+    tc.add_argument("name", nargs="?", help="the target (default: the configured default, else the implicit local one)")
+    tc.set_defaults(func=cmd_targets_check)
+
+    r = sub.add_parser("run", parents=[common], help="run a producer on a target and record the run")
+    r.add_argument("producer", help="the producer's id in the manifest")
+    r.add_argument("--target", help="the target (default: the producer's target, then the configured default, then an implicit local one)")
+    r.add_argument("--param", action="append", metavar="NAME=VALUE", help="a declared parameter (repeatable)")
+    r.add_argument("--seed", type=int, help="the run's random seed, recorded and passed as ACADUS_SEED")
+    mode = r.add_mutually_exclusive_group()
+    mode.add_argument("--wait", action="store_true", help="wait for the run to end (the default); Ctrl-C or SIGTERM cancels it")
+    mode.add_argument("--detach", action="store_true", help="return as soon as the run has started; `status` finalizes it later")
+    r.add_argument("--timeout", type=float, metavar="SECONDS", help="stop the command after this long and record the run as failed")
+    r.add_argument("--no-wait-lock", action="store_true", help="fail at once when the producer already has a run in progress, instead of waiting for it")
+    r.set_defaults(func=cmd_run)
+
+    st = sub.add_parser("status", parents=[common], help="the state of a run, or of every run in progress")
+    st.add_argument("run", nargs="?", help="a run id (default: all runs in progress)")
+    st.set_defaults(func=cmd_status)
+
+    lg = sub.add_parser("logs", parents=[common], help="print a run's stdout (or stderr)")
+    lg.add_argument("run", help="a run id")
+    lg.add_argument("--stderr", action="store_true", help="the standard error stream instead of the standard output")
+    lg.add_argument("--follow", "-f", action="store_true", help="keep printing as the log grows, until the run ends")
+    lg.add_argument("--offset", type=int, default=0, metavar="BYTES", help="start at this byte")
+    lg.add_argument("--limit", type=int, metavar="BYTES", help="print at most this many bytes")
+    lg.set_defaults(func=cmd_logs)
+
+    ca = sub.add_parser("cancel", parents=[common], help="stop a run in progress")
+    ca.add_argument("run", help="a run id")
+    ca.set_defaults(func=cmd_cancel)
+
+    ru = sub.add_parser("runs", parents=[common], help="list the run records in .acadus/runs/, newest first")
+    ru.add_argument("--producer", help="only this producer's runs")
+    ru.add_argument("--state", choices=interfaces_states(), help="only runs in this state")
+    ru.add_argument("--limit", type=int, default=50, metavar="N", help="at most N runs (default 50, 0 for all)")
+    ru.set_defaults(func=cmd_runs)
     return p
 
 

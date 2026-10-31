@@ -9,7 +9,7 @@ Run a command::
 
     acadus_helper.py --run-dir RUN_DIR [--cwd DIR] [--root DIR] [--env K=V ...]
                      [--artifact ID=PATH ...] [--timeout SECONDS] [--grace SECONDS]
-                     -- ARGV...
+                     [--detach] -- ARGV...
 
 It writes RUN_DIR/status.json atomically at every state change (`running` with the
 pid and start time, then `finished`, `failed`, or `cancelled` with the exit code and
@@ -17,6 +17,10 @@ end time), captures stdout and stderr into RUN_DIR/stdout.log and RUN_DIR/stderr
 and hashes both. SIGTERM and SIGINT stop the command's process group and record
 `cancelled`. After the command ends it hashes each `--artifact` file (relative to
 `--root`, default the working directory) that was modified at or after the start.
+
+`--detach` first moves the helper into a new session (double fork, standard streams on
+/dev/null) and prints `{"helper_pid": N}` before the original process exits, so the run survives
+the end of the process that started it. It is not available on Windows.
 
 Hash files on their own::
 
@@ -124,6 +128,37 @@ def _kill_group(proc, sig):
         os.killpg(proc.pid, sig)
     except (ProcessLookupError, PermissionError):
         pass
+
+
+def detach():
+    """Becomes a daemon (new session, standard streams on /dev/null). In the process that was
+    started, returns the daemon's pid after it exists; in the daemon, returns None."""
+    r, w = os.pipe()
+    pid = os.fork()
+    if pid > 0:
+        os.close(w)
+        data = b""
+        while True:
+            chunk = os.read(r, 64)
+            if not chunk:
+                break
+            data += chunk
+        os.close(r)
+        os.waitpid(pid, 0)
+        return int(data) if data.strip() else 0
+    os.close(r)
+    os.setsid()
+    pid2 = os.fork()
+    if pid2 > 0:
+        os.write(w, str(pid2).encode("ascii"))
+        os._exit(0)
+    os.close(w)
+    devnull = os.open(os.devnull, os.O_RDWR)
+    for fd in (0, 1, 2):
+        os.dup2(devnull, fd)
+    if devnull > 2:
+        os.close(devnull)
+    return None
 
 
 def run(args, argv):
@@ -236,6 +271,7 @@ def main(argv=None):
     p.add_argument("--artifact", action="append", help="ID=PATH of an output to hash if the run wrote it (repeatable)")
     p.add_argument("--timeout", type=float, help="seconds before the command is stopped and recorded as timed out")
     p.add_argument("--grace", type=float, default=10.0, help="seconds between SIGTERM and SIGKILL (default 10)")
+    p.add_argument("--detach", action="store_true", help="run in the background in a new session and print {\"helper_pid\": N}")
     p.add_argument("paths", nargs="*")
     args = p.parse_args(argv)
     if args.hash_files:
@@ -244,6 +280,15 @@ def main(argv=None):
         return 0
     if not args.run_dir or not command or args.paths:
         p.error("a run needs --run-dir and a command after --")
+    if args.detach:
+        sys.stdout.flush()
+        pid = detach()
+        if pid is not None:
+            if not pid:
+                sys.stderr.write("acadus-helper: could not detach\n")
+                return 1
+            sys.stdout.write(json.dumps({"helper_pid": pid}) + "\n")
+            return 0
     return run(args, command)
 
 

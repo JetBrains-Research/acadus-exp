@@ -13,9 +13,9 @@ nest: the scheduler starts the environment, which runs the producer.
 | Layer | Options | Entry point group | Status |
 |---|---|---|---|
 | Runner | `python`, `command` | `acadus_exp.runners` | built |
-| Host | `local`, `ssh` | `acadus_exp.hosts` | protocol built, implementations planned |
-| Scheduler | `direct`, `slurm` | `acadus_exp.schedulers` | protocol built, implementations planned |
-| Environment | `bare`, `venv`, `uv`, `conda`, `modules`, `docker`, `podman`, `apptainer` | `acadus_exp.environments` | protocol built, implementations planned |
+| Host | `local`, `ssh` | `acadus_exp.hosts` | `local` built; `ssh` planned |
+| Scheduler | `direct`, `slurm` | `acadus_exp.schedulers` | `direct` built; `slurm` planned |
+| Environment | `bare`, `venv`, `uv`, `conda`, `modules`, `docker`, `podman`, `apptainer` | `acadus_exp.environments` | `bare`, `venv`, `uv` built; the rest planned |
 | Tracker | MLflow, W&B (optional) | `acadus_exp.trackers` | protocol built, implementations planned |
 
 - A **runner** turns a producer into a command.
@@ -34,8 +34,8 @@ behaviour, cancellation, and idempotency. `acadus_exp.registry` finds the built-
 implementations and the entry points of the five groups, and loads one only when its
 `api_version` matches and it has the interface's operations. An implementation that fails to
 import, declares another version, or lacks an operation is recorded with its reason and left
-out, and `doctor` reports it. The `python` and `command` runners are built in and registered
-in `pyproject.toml`; the other groups hold no entry points yet. Nothing needs root on a host,
+out, and `doctor` reports it. The built-in implementations are registered in `pyproject.toml`
+and listed in the registry itself, so they load from a source checkout too. Nothing needs root on a host,
 and acadus-exp is never installed on one.
 
 Targets are configured in layers, later ones overriding earlier ones key by
@@ -61,17 +61,18 @@ Acadus plugin and acadus-kb read.
   `inputs`, `artifacts`, `exit_code`, `env_signature`, `timestamp`; see
   [Artifacts](artifacts.md)), a version 1 record, and the merge of those
   records into the manifest.
-- **Planned:** the commands that write version 2 records (`run`, `status`,
-  `cancel`) and the runners that call the reference implementation.
+- **Built:** the commands that write version 2 records on a local target: `run`, `status`,
+  `logs`, `cancel`, `runs`, described in [Running a producer](running.md). A run
+  starts the host helper detached through the `direct` scheduler, and the record
+  is finalized from the helper's `status.json`. Remote hosts and Slurm are **planned**.
 
 ## Interfaces
 
 | Part | Status |
 |---|---|
-| Command line: `doctor`, `emit-manifest`, `export`, `manifest check`, `manifest migrate`, `targets list`, `targets show` | built |
+| Command line: `doctor`, `emit-manifest`, `export`, `manifest check`, `manifest migrate`, `targets list`, `targets show`, `targets check`, `run`, `status`, `logs`, `cancel`, `runs` | built |
 | Artifact helper `acadus_exp.artifact`, and the `acadus` import shim | built |
 | Host helper `acadus_exp/helper/acadus_helper.py` (Python 3.8 or later, standard library only) | built |
-| Command line: `run`, `status`, `logs`, `cancel`, `runs`, `targets check` | planned |
 | Experiments: sweeps over parameters and seeds, aggregation, export | planned |
 | MCP server (the `mcp` extra installs the SDK; there is no server yet) | planned |
 
@@ -92,5 +93,10 @@ Acadus plugin and acadus-kb read.
 | `acadus_exp.interfaces` | The Runner, Host, Scheduler, Environment, and Tracker protocols and their value types |
 | `acadus_exp.registry` | Discovery of built-in and entry point implementations |
 | `acadus_exp.runners` | The `python` and `command` runners |
+| `acadus_exp.runs` | The run pipeline: start, track, finalize, cancel, logs |
+| `acadus_exp.runstore` | Records, job files, and producer locks under `.acadus/` |
+| `acadus_exp.checks` | `targets check` |
+| `acadus_exp.hosts`, `schedulers`, `environments` | `local`; `direct`; `bare`, `venv`, `uv` |
+| `acadus_exp.errors` | `ExpError`, the failure of the command line |
 | `acadus_exp.problems` | The located problem record shared by the checks |
 | `acadus` | The deprecated import shim |

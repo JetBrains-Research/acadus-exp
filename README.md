@@ -45,12 +45,16 @@ acadus-exp is under development. What exists today:
 - The extension interfaces (runner, host, scheduler, environment, tracker), the registry that
   discovers implementations through entry points, and the built-in `python` and `command`
   runners. `doctor` reports the registry and any configuration problems.
+- `acadus-exp run`, `status`, `logs`, `cancel`, `runs`, and `targets check` for local targets: host
+  `local`, scheduler `direct`, environments `bare`, `venv`, and `uv`. A run is a detached job whose
+  state, log hashes, and output hashes come from the host helper, and it ends as a version 2 record.
+  See [Running a producer](docs/running.md).
 - The artifact helper, `acadus_exp.artifact`, which a script uses to declare
   its figures and values and to write a run record.
 - A deprecated `acadus` import that forwards to the helper, for projects that
   still import `acadus-provenance`'s package.
 
-Running producers, host, scheduler, and environment implementations, experiments, and the
+Remote hosts, Slurm, the other environments (`conda`, `docker`, `podman`, `apptainer`, `modules`), experiments, and the
 MCP server are planned and are not built. [Architecture](docs/architecture.md)
 separates what is planned from what exists.
 
@@ -98,6 +102,26 @@ of successful runs into the manifest:
 acadus-exp emit-manifest
 ```
 
+To have acadus-exp run a producer for you, declare it in `.acadus/manifest.yaml` and run it:
+
+```yaml
+version: 2
+producers:
+  - id: train
+    run: {kind: python, script: scripts/train.py}
+    params: {lr: {default: 0.1}}
+    artifacts:
+      - {id: acc, kind: value, path: results/metrics.json, selector: "$.accuracy", format: ".2%"}
+```
+
+```sh
+acadus-exp targets check                       # interpreter, uv, working directory
+acadus-exp run train --param lr=0.01 --seed 7  # waits, prints the run as JSON
+acadus-exp run train --detach                  # returns at once; `status` finalizes it later
+acadus-exp logs RUN --follow
+acadus-exp export RUN                          # the acadus-run/2 export
+```
+
 Every command prints one machine-readable JSON line as the last line of its
 output, and `-q` prints only that line. See [Commands](docs/cli.md).
 
@@ -108,6 +132,7 @@ output, and `-q` prints only that line. See [Commands](docs/cli.md).
 - [Run format](docs/run-format.md): the run record, fingerprint rules, and export
 - [The manifest](docs/manifest.md): versions 1 and 2, parameters, migration
 - [Compute configuration](docs/configuration.md): layers, targets, validation
+- [Running a producer](docs/running.md): the local pipeline, states, locks, cancel
 - [Commands](docs/cli.md)
 - [Architecture](docs/architecture.md): the planned layers and the run record
 - [Contributing](CONTRIBUTING.md) and the [changelog](CHANGELOG.md)

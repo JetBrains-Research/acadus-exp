@@ -26,6 +26,7 @@ PAGES = [
     ("artifacts", "docs/artifacts.md", "Artifacts"),
     ("manifest", "docs/manifest.md", "Manifest"),
     ("configuration", "docs/configuration.md", "Compute configuration"),
+    ("running", "docs/running.md", "Running a producer"),
     ("cli", "docs/cli.md", "Commands"),
     ("run-format", "docs/run-format.md", "Run format"),
     ("architecture", "docs/architecture.md", "Architecture"),

@@ -428,7 +428,7 @@ installed on a host.
 ```sh
 python3 acadus_helper.py --run-dir RUN_DIR [--cwd DIR] [--root DIR] \
     [--env K=V ...] [--artifact ID=PATH ...] [--timeout SECONDS] [--grace SECONDS] \
-    -- ARGV...
+    [--detach] -- ARGV...
 python3 acadus_helper.py --hash-files [--root DIR] [--since-ms N] PATH...
 ```
 
@@ -454,7 +454,9 @@ change, and captures the streams into `RUN_DIR/stdout.log` and
 SIGTERM and SIGINT send SIGTERM to the command's process group, wait `--grace`
 seconds (default 10), send SIGKILL, and record `cancelled`. `--timeout` does the
 same and records `failed` with `timed_out`. After the command ends the helper
-sends SIGKILL to what is left of a cancelled group. `--hash-files` prints a JSON
+sends SIGKILL to what is left of a cancelled group. `--detach` moves the helper into a new
+session (double fork, standard streams on `/dev/null`) and prints `{"helper_pid": N}` before the
+starting process exits, so the run survives it (not available on Windows). `--hash-files` prints a JSON
 object from each path to its hash, or null for a path that is not a regular
 file (or, with `--since-ms`, was modified earlier). The hashes equal
 `acadus_exp.fingerprint.hash_file`.
