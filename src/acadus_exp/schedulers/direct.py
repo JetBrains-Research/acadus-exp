@@ -33,7 +33,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import ClassVar
 
-from ..interfaces import API_VERSION, HostError, JobError, JobHandle, JobSpec, JobState, JobStatus, LogChunk
+from ..interfaces import API_VERSION, HostError, HostPath, JobError, JobHandle, JobSpec, JobState, JobStatus, LogChunk
 
 HELPER_SOURCE = Path(__file__).resolve().parent.parent / "helper" / "acadus_helper.py"
 HELPER_NAME = "acadus_helper.py"
@@ -45,10 +45,31 @@ class DirectScheduler:
     kind: ClassVar[str] = "direct"
     api_version: ClassVar[int] = API_VERSION
 
-    def __init__(self, spec, host, grace: float | None = None):
+    def __init__(self, spec, host, grace: float | None = None, helper_python: str | None = None):
         self.spec = spec
         self.host = host
         self.grace = DEFAULT_GRACE if grace is None else float(grace)
+        self.helper_python = helper_python
+
+    def helper_python_exe(self) -> str:
+        """The interpreter that runs the helper: this one on a local host, `helper_python` (default `python3`) on another.
+        The helper needs Python 3.8 or later, which is checked on a remote host."""
+        if self.host.kind == "local":
+            return sys.executable
+        python = self.helper_python or "python3"
+        if python.startswith(("~", "$")):
+            python = HostPath(python)
+        probe = "import sys;print(sys.version_info[0]*100+sys.version_info[1])"
+        try:
+            res = self.host.run([python, "-c", probe], timeout=60)
+        except HostError as e:
+            raise JobError(f"cannot run '{python}' on the host: {e}") from e
+        text = res.stdout.strip().splitlines()[-1] if res.stdout.strip() else ""
+        if res.returncode != 0 or not text.isdigit():
+            raise JobError(f"'{python}' does not run on the host ({(res.stderr or res.stdout).strip()[-200:] or 'exit ' + str(res.returncode)}); set helper_python in the target to a Python 3.8 or later")
+        if int(text) < 308:
+            raise JobError(f"'{python}' on the host is Python {int(text) // 100}.{int(text) % 100}; the helper needs 3.8 or later (set helper_python in the target)")
+        return python
 
     # Reading files through the host -----------------------------------------------------
 
@@ -87,13 +108,15 @@ class DirectScheduler:
         if job.setup:
             script = "set -e\n" + "\n".join(job.setup) + '\nexec "$@"'
             argv = ["bash", "-c", script, "acadus", *argv]
+        remote = self.host.kind != "local"
+        path = HostPath if remote else str
         try:
-            mk = self.host.run(["mkdir", "-p", run_dir])
+            mk = self.host.run(["mkdir", "-p", path(run_dir)])
             if mk.returncode != 0:
                 raise JobError(f"cannot create the run directory {run_dir}: {mk.stderr.strip()}")
             self.host.put(HELPER_SOURCE, posixpath.join(run_dir, HELPER_NAME))
-            python = sys.executable if self.host.kind == "local" else "python3"
-            launch = [python, posixpath.join(run_dir, HELPER_NAME), "--run-dir", run_dir, "--cwd", cwd, "--root", code_dir,
+            python = self.helper_python_exe()
+            launch = [python, path(posixpath.join(run_dir, HELPER_NAME)), "--run-dir", path(run_dir), "--cwd", path(cwd), "--root", path(code_dir),
                       "--grace", f"{self.grace:g}", "--detach"]
             for art_id, path in job.artifacts:
                 launch += ["--artifact", f"{art_id}={path}"]

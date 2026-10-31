@@ -179,7 +179,8 @@ class ContainerEnvironment:
         code = self.code_dir
         if not code:
             raise AcadusExpPluginError(f"the {self.kind} environment needs the code directory")
-        sources = [os.path.expanduser(code), os.path.expanduser(run_dir)]
+        remote = self.host.kind != "local"
+        sources = [code, run_dir] if remote else [os.path.expanduser(code), os.path.expanduser(run_dir)]
         for p in sources:
             if "," in p:
                 raise AcadusExpPluginError(f"{p} contains ',', which {self.tool} cannot mount; use a folder without it")
@@ -188,10 +189,23 @@ class ContainerEnvironment:
         for m in (*self.spec.options.get("mounts", ()), *self.data_mounts):
             source, _, rest = m.partition(":")
             if source.startswith(("/", ".", "~")):
-                source = code_path(code, source)  # a path; a bare name is a named volume
+                source = self._host_path(code_path(code, source, self.host))  # a path; a bare name is a named volume
                 sources.append(source)
             args += ["-v", f"{source}:{rest}"]
         return args, sources
+
+    def _host_path(self, path: str) -> str:
+        """`path` as an absolute path on the host. On a remote host `~/` and `$VAR` are expanded by the host's shell,
+        since the container tool reads the path as a plain argument."""
+        if self.host.kind != "local" and path.startswith(("~", "$")) and hasattr(self.host, "resolve"):
+            cache = self.__dict__.setdefault("_resolved", {})
+            if path not in cache:
+                try:
+                    cache[path] = self.host.resolve(path)
+                except HostError as e:
+                    raise AcadusExpPluginError(f"cannot expand the path {path} on the host: {e}") from e
+            return cache[path]
+        return path
 
     def wrap(self, command: Command, *, run_dir: str) -> WrappedCommand:
         name = self.container_name(run_dir)
@@ -339,7 +353,7 @@ class ContainerEnvironment:
         for m in (*self.spec.options.get("mounts", ()), *self.data_mounts):
             source = m.partition(":")[0]
             if source.startswith(("/", ".", "~")):
-                path = code_path(self.code_dir, source)
+                path = code_path(self.code_dir, source, self.host)
                 if not self.host.exists(path):
                     out.append({"check": "mounts", "status": "warning", "message": f"the mount source {path} does not exist"})
         return out

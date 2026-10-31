@@ -9,8 +9,12 @@ whichever command looks at it first. See `docs/running.md`.
 """
 from __future__ import annotations
 
+import inspect
+import json
 import os
 import posixpath
+import shutil
+import tempfile
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -18,10 +22,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from . import fingerprint, runformat, runstore
+from . import codeship, fingerprint, runformat, runstore
 from .compute import ComputeConfig, EnvSpec, HostSpec, SchedulerSpec, Target
 from .errors import ExpError
-from .interfaces import AcadusExpPluginError, Command, JobError, JobHandle, JobSpec, JobState
+from .interfaces import AcadusExpPluginError, Command, HostError, JobError, JobHandle, JobSpec, JobState
 from .manifest import ParamError, Producer, resolve_params
 from .problems import errors as error_problems
 
@@ -56,24 +60,77 @@ def _registry_get(reg, interface: str, kind: str):
     try:
         return reg.get(interface, kind)
     except KeyError as e:
-        raise ExpError(f"{e.args[0]}. This version builds host local, scheduler direct, and the environments bare, venv, uv, conda, docker, and podman.", code="not-available") from e
+        raise ExpError(f"{e.args[0]}. Built: {', '.join(reg.kinds(interface)) or 'none'}.", code="not-available") from e
+
+
+_HOSTS: dict[tuple, Any] = {}  # one host object per remote host, so a process keeps one control connection
+
+
+def _host_for(host_cls, spec: HostSpec):
+    if spec.kind == "local":
+        return host_cls(spec)
+    key = (host_cls, json.dumps(spec.to_dict(), sort_keys=True, default=str))
+    if key not in _HOSTS:
+        _HOSTS[key] = host_cls(spec)
+    return _HOSTS[key]
+
+
+def _construct(cls, *args, **optional):
+    """`cls(*args, **optional)` with the optional keywords the constructor accepts."""
+    accepted = inspect.signature(cls).parameters
+    return cls(*args, **{k: v for k, v in optional.items() if v is not None and k in accepted})
+
+
+def host_error(e: HostError) -> ExpError:
+    return ExpError(str(e), code=e.code or "host-error")
 
 
 def build_backend(reg, target: Target, root: Path) -> Backend:
     host_cls = _registry_get(reg, "host", target.host.kind)
     sched_cls = _registry_get(reg, "scheduler", target.scheduler.kind)
     env_cls = _registry_get(reg, "environment", target.env.kind)
-    if target.code != "shared":
-        raise ExpError(f"target '{target.name}' uses code: {target.code}, which is not built yet; use code: shared (the project folder itself is the working directory)", code="not-available")
-    host = host_cls(target.host)
-    grace = grace_seconds()
-    try:
-        scheduler = sched_cls(target.scheduler, host, grace=grace) if grace is not None else sched_cls(target.scheduler, host)
-    except TypeError:
-        scheduler = sched_cls(target.scheduler, host)
+    host = _host_for(host_cls, target.host)
+    scheduler = _construct(sched_cls, target.scheduler, host, grace=grace_seconds(), helper_python=target.helper_python)
     env = env_cls(target.env, host)
-    env.code_dir = str(root)
-    return Backend(target, host, scheduler, env, str(root))
+    code_dir = str(root)  # a remote target gets its own code directory when the run starts
+    if target.host.kind != "local" and target.code == "shared" and target.shared_path:
+        code_dir = target.shared_path
+    env.code_dir = code_dir
+    return Backend(target, host, scheduler, env, code_dir)
+
+
+def ships_code(target: Target) -> bool:
+    """True when the run gets its own copy of the code under the work directory (`sync` or `clone`)."""
+    return target.code in ("sync", "clone")
+
+
+def prepare_host(backend: Backend, root: Path) -> str | None:
+    """Connects to a remote host and expands its path settings: returns the absolute work directory (None for a
+    local host) and sets the code directory of a `shared` target."""
+    target, host = backend.target, backend.host
+    if target.host.kind == "local":
+        return os.path.expanduser(target.workdir) if target.workdir else None
+    try:
+        workdir = host.resolve(target.workdir) if target.workdir else None
+        if target.code == "shared":
+            backend.code_dir = host.resolve(target.shared_path) if target.shared_path else str(root)
+            backend.env.code_dir = backend.code_dir
+    except HostError as e:
+        raise host_error(e) from e
+    return workdir
+
+
+def _helper_source() -> Path:
+    from .schedulers.direct import HELPER_SOURCE
+    return HELPER_SOURCE
+
+
+def _helper_python(backend: Backend) -> str:
+    getter = getattr(backend.scheduler, "helper_python_exe", None)
+    try:
+        return getter() if getter else (backend.target.helper_python or "python3")
+    except JobError as e:
+        raise ExpError(str(e), code="helper-python") from e
 
 
 def resolve_target(cfg: ComputeConfig, producer: Producer, name: str | None) -> Target:
@@ -137,7 +194,10 @@ def _fp_artifacts(producer: Producer) -> list[fingerprint.ArtifactDecl]:
 
 def target_record(target: Target) -> dict:
     d = target.to_dict()
-    return {"name": target.name, "host": d["host"], "scheduler": d["scheduler"], "environment": d["env"]}
+    host = d["host"]
+    if host.get("kind") == "ssh":
+        host = {"kind": "ssh", "alias": host.get("ssh")}  # the account and port stay in ~/.ssh/config
+    return {"name": target.name, "host": host, "scheduler": d["scheduler"], "environment": d["env"]}
 
 
 def summary(record: runformat.RunRecord, root: Path | None = None) -> dict:
@@ -171,8 +231,18 @@ class Started:
     warnings: list[str]
 
 
-def _preflight(backend: Backend, producer: Producer, command: Command) -> None:
-    host, code_dir = backend.host, backend.code_dir
+class _LocalView:
+    """The project folder on this machine, standing in for the code directory a shipped run will have."""
+
+    kind = "local"
+
+    @staticmethod
+    def exists(path: str) -> bool:
+        return os.path.exists(path)
+
+
+def _preflight(backend: Backend, producer: Producer, command: Command, *, local_view: Path | None = None) -> None:
+    host, code_dir = (_LocalView, str(local_view)) if local_view is not None else (backend.host, backend.code_dir)
     cwd = posixpath.join(code_dir, command.cwd) if command.cwd else code_dir
     if not host.exists(cwd):
         raise ExpError(f"the working directory '{command.cwd}' of producer '{producer.id}' does not exist (looked for {cwd})", code="cwd-missing")
@@ -183,6 +253,8 @@ def _preflight(backend: Backend, producer: Producer, command: Command) -> None:
             raise ExpError(f"the script '{script}' of producer '{producer.id}' does not exist (looked for {full})", code="script-missing")
         interpreter = command.argv[0]
         own = getattr(backend.env, "project_python", None)
+        if local_view is not None:
+            return  # the interpreter is looked for in the code directory the run gets, once it exists
         if "/" in interpreter and not (own and interpreter == own()):  # the environment reports its own interpreter's absence
             path = interpreter if posixpath.isabs(interpreter) else posixpath.join(cwd, interpreter)
             if not host.exists(path):
@@ -253,24 +325,35 @@ def start_run(root: Path, producer_id: str, *, reg, manifest, cfg: ComputeConfig
         raise ExpError("--timeout must be a positive number of seconds", code="invalid-timeout")
     target = resolve_target(cfg, producer, target_name)
     backend = build_backend(reg, target, root)
-    project_python = backend.env.project_python() if hasattr(backend.env, "project_python") else "python3"
-    try:
-        command = runner.command(producer, params, project_python=project_python)
-    except AcadusExpPluginError as e:
-        raise ExpError(str(e), code="runner-error") from e
-    _preflight(backend, producer, command)
+    ship = ships_code(target)
+    workdir = prepare_host(backend, root)
+
+    def make_command() -> Command:
+        python = backend.env.project_python() if hasattr(backend.env, "project_python") else "python3"
+        try:
+            return runner.command(producer, params, project_python=python)
+        except AcadusExpPluginError as e:
+            raise ExpError(str(e), code="runner-error") from e
+
+    command = make_command()
+    _preflight(backend, producer, command, local_view=root if ship else None)
 
     _acquire_lock(root, producer.id, reg, wait=wait_lock, progress=progress, sleep=sleep)
     run_id: str | None = None
     submitted = False
     try:
-        try:
-            ident = backend.env.identity()
-        except AcadusExpPluginError as e:
-            raise ExpError(str(e), code="environment-error") from e
-        if producer.run.kind == "python" and not ident.get("interpreter_version"):
-            raise ExpError(f"cannot run producer '{producer.id}': {ident.get('problem') or 'the interpreter does not run'}", code="interpreter-missing")
-        identity = identity_record(target.env.kind, ident)
+        def probe_environment() -> dict:
+            try:
+                ident = backend.env.identity()
+            except AcadusExpPluginError as e:
+                raise ExpError(str(e), code=getattr(e, "code", None) or "environment-error") from e
+            if producer.run.kind == "python" and not ident.get("interpreter_version"):
+                raise ExpError(f"cannot run producer '{producer.id}': {ident.get('problem') or 'the interpreter does not run'}", code="interpreter-missing")
+            return ident
+
+        if not ship:
+            ident = probe_environment()
+            identity = identity_record(target.env.kind, ident)
 
         script = producer.script
         own = ([script] if script else []) + list(producer.inputs) + [a for a in producer.args if not a.startswith("-") and (root / a).exists()]
@@ -283,10 +366,41 @@ def start_run(root: Path, producer_id: str, *, reg, manifest, cfg: ComputeConfig
 
         run_id = runformat.reserve_run_id(runstore.runs_dir(root), producer.id, _now())
         runstore.set_lock_run(root, producer.id, run_id)
-        run_dir = (posixpath.join(os.path.expanduser(target.workdir), root.name, run_id) if target.workdir
+        remote_host = target.host.kind != "local"
+        run_dir = (posixpath.join(workdir, root.name, run_id) if target.workdir and remote_host
+                   else posixpath.join(os.path.expanduser(target.workdir), root.name, run_id) if target.workdir
                    else str(runstore.work_dir(root) / run_id))
+        shipped = None
+        if ship:
+            progress(f"copying the code to the host ({target.code})")
+            try:
+                shipped = codeship.ship_code(backend.host, codeship.ShipRequest(
+                    root, run_id, run_dir, target.code, git, target.sync_exclude, target.data,
+                    [a.path for a in producer.artifacts if a.path not in producer.inputs],
+                    _helper_source(),
+                    _helper_python(backend), codeship.LOCK_WAIT), progress=progress, sleep=sleep)
+            except HostError as e:
+                raise host_error(e) from e
+            backend.code_dir = shipped.code_dir
+            backend.env.code_dir = shipped.code_dir
+            warnings += shipped.warnings
+            if shipped.dirty != "none":
+                warnings.append(f"the code on the host is the {shipped.describe()}")
+            command = make_command()  # the interpreter of an environment may depend on the code directory
+            ident = probe_environment()
+            identity = identity_record(target.env.kind, ident)
+        warnings += list(getattr(backend.host, "warnings", ()))
+        if ship and target.data and hasattr(backend.env, "data_mounts"):
+            # The code directory holds links to the mapped host paths. A container sees a link's target only
+            # when that path is mounted at the same place, so each mapped path is mounted read-only as it is.
+            try:
+                resolved = [backend.host.resolve(p) if hasattr(backend.host, "resolve") else os.path.expanduser(p) for p in target.data.values()]
+            except HostError as e:
+                raise host_error(e) from e
+            backend.env.data_mounts = tuple(f"{p}:{p}:ro" for p in resolved)
 
-        extra_env = {"ACADUS_PROJECT_ROOT": str(root), "ACADUS_RUN_ID": run_id, "ACADUS_PRODUCER_ID": producer.id}
+        project_root = backend.code_dir if remote_host or ship else str(root)  # where the job sees the project
+        extra_env = {"ACADUS_PROJECT_ROOT": project_root, "ACADUS_RUN_ID": run_id, "ACADUS_PRODUCER_ID": producer.id}
         if seed is not None:
             extra_env["ACADUS_SEED"] = str(seed)
         forwarded = {n: os.environ[n] for n in target.env_vars if n in os.environ}  # the target's `env_vars`: names in the configuration, values from this process
@@ -333,7 +447,9 @@ def start_run(root: Path, producer_id: str, *, reg, manifest, cfg: ComputeConfig
         job: dict[str, Any] = {
             "run_id": run_id, "producer_id": producer.id, "owner_pid": os.getpid(), "created_at": record.timestamp,
             "target": target.to_dict(), "run_dir": run_dir, "code_dir": backend.code_dir, "handle": None,
-            "timeout": timeout, "started_ms": None, "cancel_requested_at": None,
+            "timeout": timeout, "started_ms": None, "cancel_requested_at": None, "remote_code": ship,
+            "code": ({"mode": shipped.method, "commit": shipped.commit, "source": shipped.source, "dirty": shipped.dirty,
+                      "dirty_files": len(shipped.dirty_files), "linked_from": shipped.linked_from} if shipped else None),
             "producer_decl": {"id": producer.id, "script": script or "", "inputs": list(producer.inputs),
                               "args": list(producer.args), "env": dict(producer.env)},
         }
@@ -363,6 +479,10 @@ def start_run(root: Path, producer_id: str, *, reg, manifest, cfg: ComputeConfig
         job["started_ms"] = started_ms or int(runformat.parse_iso(record.started_at).timestamp() * 1000)
         runstore.save_job(root, run_id, job)
         return Started(record, warnings)
+    except HostError as e:
+        if not submitted:
+            _abort_start(root, producer.id, run_id, str(e))
+        raise host_error(e) from e
     except BaseException as e:
         if not submitted:
             _abort_start(root, producer.id, run_id, str(e) if isinstance(e, ExpError) else f"{type(e).__name__}: {e}")
@@ -396,7 +516,10 @@ def _fail_unstarted(root: Path, run_id: str, reason: str) -> None:
 # Tracking and finalizing -------------------------------------------------------------------
 
 def _backend_for(job: dict, reg, root: Path) -> Backend:
-    return build_backend(reg, Target.from_dict(job["target"]), root)
+    backend = build_backend(reg, Target.from_dict(job["target"]), root)
+    if job.get("code_dir"):
+        backend.code_dir = backend.env.code_dir = job["code_dir"]
+    return backend
 
 
 def reconcile(root: Path, run_id: str, reg, warnings: list[str] | None = None) -> runformat.RunRecord | None:
@@ -464,6 +587,34 @@ def _finalize(root: Path, rec: runformat.RunRecord, job: dict, backend: Backend,
         changes.pop("exit_code", None)
     if state == "cancelled":
         changes["timed_out"] = False
+    problems: list[str] = []
+    unfetched: set[str] = set()
+    runs = runstore.runs_dir(root)
+    remote_code = bool(job.get("remote_code"))
+    # Logs: copied next to the record, left out when empty.
+    for stream, attr, suffix in (("stdout", "stdout_file", "out"), ("stderr", "stderr_file", "err")):
+        target_file = runs / f"{run_id}.{suffix}"
+        remote_log = posixpath.join(job["run_dir"], f"{stream}.log")
+        try:
+            backend.host.get(remote_log, target_file)
+        except HostError:
+            if remote_code and backend.host.exists(remote_log):
+                raise  # the host answered badly; finalize again later
+            continue
+        except Exception:
+            continue
+        expected = data.get(f"{stream}_hash")
+        if remote_code and expected and fingerprint.hash_file(target_file) != expected:
+            problems.append(f"the fetched {stream}.log has another hash than the one the helper wrote ({expected})")
+        if target_file.stat().st_size == 0:
+            target_file.unlink()
+        else:
+            setattr(rec, attr, target_file.name)
+    if remote_code:
+        problems += _fetch_artifacts(root, rec, job, backend, data, unfetched)
+    if problems and state == "finished":
+        state = "failed"
+        changes.pop("exit_code", None)
     rec.transition(state, at=data.get("ended_at"), **changes)
     cleanup = getattr(backend.env, "cleanup", None)
     if cleanup is not None:  # a container whose `run` process was killed may still be running
@@ -471,21 +622,13 @@ def _finalize(root: Path, rec: runformat.RunRecord, job: dict, backend: Backend,
             cleanup(job["run_dir"])
         except Exception:
             pass
+    if problems:
+        err = runs / f"{run_id}.err"
+        with open(err, "a", encoding="utf-8") as f:
+            f.write("".join(f"acadus-exp: the run could not be finalized: {p}\n" for p in problems))
+        rec.stderr_file = err.name
 
-    # Logs: copied next to the record, left out when empty.
-    runs = runstore.runs_dir(root)
-    for stream, attr, suffix in (("stdout", "stdout_file", "out"), ("stderr", "stderr_file", "err")):
-        target_file = runs / f"{run_id}.{suffix}"
-        try:
-            backend.host.get(posixpath.join(job["run_dir"], f"{stream}.log"), target_file)
-        except Exception:
-            continue
-        if target_file.stat().st_size == 0:
-            target_file.unlink()
-        else:
-            setattr(rec, attr, target_file.name)
-
-    noticed = _fingerprint_into(root, rec, job, data)
+    noticed = _fingerprint_into(root, rec, job, data, backend, unfetched)
     if warnings is not None:
         warnings.extend(noticed)
     rec.produced_at = runformat.iso()
@@ -496,21 +639,74 @@ def _finalize(root: Path, rec: runformat.RunRecord, job: dict, backend: Backend,
     return rec
 
 
-def _fingerprint_into(root: Path, rec: runformat.RunRecord, job: dict, data: dict) -> list[str]:
-    """Sets `outputs_hash` and `inputs_hash` of an ended run. The files are those of the project folder, which is the
-    code directory of a local target."""
+def _fetch_artifacts(root: Path, rec: runformat.RunRecord, job: dict, backend: Backend, data: dict, unfetched: set[str]) -> list[str]:
+    """Copies the declared artifacts that the job wrote from the host into the project, at their declared paths.
+    Only those files come back. Each one is hashed after the copy and has to equal the helper's hash; a file that
+    does not is not placed, and the reason is returned. A failing connection raises, so finalizing is tried again."""
+    problems: list[str] = []
+    reported = data.get("file_hashes") or {}
+    for art in rec.artifacts:
+        want = reported.get(art.id)
+        if not want:
+            continue
+        rel = posixpath.normpath(art.path)
+        if posixpath.isabs(rel) or rel == ".." or rel.startswith("../"):
+            unfetched.add(art.id)
+            problems.append(f"artifact '{art.id}': the path {art.path} is outside the project, so it was not fetched")
+            continue
+        remote = posixpath.join(job["code_dir"], rel)
+        if not backend.host.exists(remote):
+            unfetched.add(art.id)
+            continue
+        destination = Path(root) / rel
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        tmp = Path(tempfile.mkdtemp(prefix=".acadus-fetch-", dir=destination.parent))
+        try:
+            backend.host.get(remote, tmp / "file")
+            got = fingerprint.hash_file(tmp / "file")
+            if got != want:
+                unfetched.add(art.id)
+                problems.append(f"artifact '{art.id}': the fetched {art.path} has hash {got}, the helper reported {want}")
+                continue
+            os.replace(tmp / "file", destination)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+    return problems
+
+
+def _under(path: str, keys) -> bool:
+    return any(path == k or path.startswith(k + "/") for k in keys)
+
+
+def _inputs_hash_remote(root: Path, rec: runformat.RunRecord, job: dict, backend: Backend, decl) -> str:
+    """The inputs hash of a run whose files are on the host: the helper hashes them there, with the same rules."""
+    data_keys = list(Target.from_dict(job["target"]).data)
+    candidates = list(decl.inputs) + [a for a in decl.args if not a.startswith("-")]
+    extra = [p for p in candidates if not fingerprint.is_glob(p) and _under(posixpath.normpath(p), data_keys)]
+    paths = fingerprint.input_paths(root, decl, extra)
+    helper = posixpath.join(job["run_dir"], "acadus_helper.py")
+    hashes = codeship.remote_hashes(backend.host, job["code_dir"], helper, _helper_python(backend), paths)
+    return fingerprint.inputs_hash(root, decl, rec.environment_identity, rec.params or None, rec.seed, hashes=hashes, extra_paths=extra)
+
+
+def _fingerprint_into(root: Path, rec: runformat.RunRecord, job: dict, data: dict, backend: Backend | None = None,
+                      unfetched: set[str] = frozenset()) -> list[str]:
+    """Sets `outputs_hash` and `inputs_hash` of an ended run. A local run's files are those of its code directory. A run
+    that was shipped has its outputs in the project by now and its inputs on the host, where the helper hashes them."""
     warnings: list[str] = []
     if rec.state == "lost":
         return warnings
+    remote_code = bool(job.get("remote_code"))
     code_dir = Path(job["code_dir"])
+    out_dir = Path(root) if remote_code else code_dir
     started_ms = data.get("started_at_ms") or job.get("started_ms")
     helper_hashes = data.get("file_hashes") or {}
     outputs: dict[str, str] = {}
     for art in rec.artifacts:
         reported = helper_hashes.get(art.id)
-        if not reported:
+        if not reported or art.id in unfetched:
             continue
-        full = code_dir / art.path
+        full = out_dir / art.path
         try:
             actual = fingerprint.hash_file(full)
         except OSError:
@@ -519,7 +715,7 @@ def _fingerprint_into(root: Path, rec: runformat.RunRecord, job: dict, data: dic
         if actual != reported:
             warnings.append(f"artifact '{art.id}': {art.path} changed after the run ended, so it has no hash")
             continue
-        value = fingerprint.output_hash(code_dir, art) if (art.kind == "value" and art.selector is not None) else reported
+        value = fingerprint.output_hash(out_dir, art) if (art.kind == "value" and art.selector is not None) else reported
         if value:
             outputs[art.id] = value
     rec.outputs_hash = outputs
@@ -528,7 +724,10 @@ def _fingerprint_into(root: Path, rec: runformat.RunRecord, job: dict, data: dic
     if rec.state in TERMINAL:
         decl = fingerprint.ProducerDecl.from_dict({**job["producer_decl"], "artifacts": []})
         try:
-            rec.inputs_hash = fingerprint.inputs_hash(code_dir, decl, rec.environment_identity, rec.params or None, rec.seed)
+            if remote_code and backend is not None:
+                rec.inputs_hash = _inputs_hash_remote(root, rec, job, backend, decl)
+            else:
+                rec.inputs_hash = fingerprint.inputs_hash(code_dir, decl, rec.environment_identity, rec.params or None, rec.seed)
         except fingerprint.FingerprintError as e:
             warnings.append(f"no inputs hash: {e}")
     return warnings

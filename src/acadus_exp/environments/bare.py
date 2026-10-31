@@ -5,7 +5,7 @@ import shutil
 from collections.abc import Mapping
 from typing import ClassVar
 
-from ..interfaces import API_VERSION, Command, WrappedCommand
+from ..interfaces import API_VERSION, Command, HostPath, WrappedCommand
 from . import python_version
 
 
@@ -20,7 +20,8 @@ class BareEnvironment:
 
     @property
     def interpreter(self) -> str:
-        return self.spec.options.get("interpreter") or "python3"
+        value = self.spec.options.get("interpreter") or "python3"
+        return HostPath(value) if self.host.kind != "local" and value.startswith(("~", "$")) else value
 
     def project_python(self) -> str:
         return self.interpreter

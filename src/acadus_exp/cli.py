@@ -635,6 +635,10 @@ def main(argv: list[str] | None = None) -> int:
         result = args.func(args)
     except ExpError as e:
         return emit({"status": "failure", "reason": str(e), **e.extra})
+    except interfaces.HostError as e:
+        return emit({"status": "failure", "reason": str(e), "code": e.code or "host-error"})
+    except interfaces.AcadusExpPluginError as e:
+        return emit({"status": "failure", "reason": str(e)})
     except KeyboardInterrupt:
         return emit({"status": "failure", "reason": "interrupted"})
     return emit(result if isinstance(result, dict) else {"status": "success"})

@@ -56,7 +56,30 @@ class AcadusExpPluginError(Exception):
 
 
 class HostError(AcadusExpPluginError):
-    """The host could not be reached or the transfer failed. A command that ran and exited non-zero is not a HostError."""
+    """The host could not be reached or the transfer failed. A command that ran and exited non-zero is not a HostError.
+
+    `code` is a stable name for the cause when one is known (`host-unreachable`, `auth-failed`,
+    `host-key`); the command line reports it as the failure's `code`.
+    """
+
+    code: str | None = None
+
+    def __init__(self, message: str = "", code: str | None = None):
+        super().__init__(message)
+        if code is not None:
+            self.code = code
+
+
+class HostPath(str):
+    """A host path that came from configuration and may hold a leading `~/` or `$VAR` references.
+
+    In an argument list given to `Host.run`, a plain string is one literal argument, and a `HostPath`
+    is a path whose `~/` prefix and `$VAR` references the host's shell expands (everything else in it
+    is quoted). The `cwd` of `run` and the path arguments of `put`, `get`, and `exists` are always treated
+    that way, as the module docstring says.
+    """
+
+    __slots__ = ()
 
 
 class HostTimeout(HostError):

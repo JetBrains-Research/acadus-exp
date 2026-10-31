@@ -30,7 +30,7 @@ jobs:
       - run: uv python install 3.8   # the host helper is tested under it too
       - run: uv pip install -e ".[dev,mcp]"   # setup-uv has created and activated .venv
       - run: .venv/bin/ruff check --select F,E9 src tests
-      - run: .venv/bin/pytest -n auto -m "not docker and not podman and not conda"   # the container and conda tests run in their own jobs
+      - run: .venv/bin/pytest -n auto -m "not docker and not podman and not conda and not ssh and not live"   # the container, conda, and ssh tests run in their own jobs; live tests never run here
   containers:
     # Docker and Podman are preinstalled on ubuntu-latest. The tests fail, not skip, when a tool is unusable.
     runs-on: ubuntu-latest
@@ -71,3 +71,20 @@ jobs:
           init-shell: none
       - run: echo "ACADUS_TEST_CONDA_EXE=$(command -v micromamba)" >> "$GITHUB_ENV"
       - run: .venv/bin/pytest -n0 -m conda -v
+  ssh:
+    # An sshd in a Docker container (python3, rsync, git) stands in for a remote host. tests/sshd/run.sh builds it, writes a
+    # temporary key and an alias into ~/.ssh/config, and waits until it answers.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - run: uv pip install -e ".[dev,mcp]"
+      - run: tests/sshd/run.sh
+      - run: .venv/bin/pytest -n0 -m ssh -v
+        env:
+          ACADUS_EXP_SSH_ALIAS: acadus-test-sshd

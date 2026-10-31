@@ -11,6 +11,9 @@ missing lock an error. Without a `uv.lock`, `identity()` prepares the environmen
 hash. Without a `pyproject.toml` uv writes no lock and the identity has no `lock=` part. The new lock
 is not reproducible (it reflects the day it was resolved), so `targets check` warns: commit a lock.
 
+`exe` names the `uv` program on the host. Without it, `uv` on `PATH` is used; on a remote host, where a
+non-login shell has a short `PATH`, `~/.local/bin/uv` and `~/.cargo/bin/uv` are tried next.
+
 Identity: `python=<version that uv run uses>` and `lock=<hash of uv.lock>` when there is one after
 that step. The version is read by running Python through the `uv run` line, which also installs the
 environment.
@@ -20,7 +23,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import ClassVar
 
-from ..interfaces import API_VERSION, AcadusExpPluginError, Command, HostError, WrappedCommand
+from ..interfaces import API_VERSION, AcadusExpPluginError, Command, HostError, HostPath, WrappedCommand
 from . import code_path, file_hash_on_host, python_version
 
 
@@ -35,7 +38,7 @@ class UvEnvironment:
 
     @property
     def project_dir(self) -> str:
-        return code_path(self.code_dir, self.spec.options.get("project") or ".")
+        return code_path(self.code_dir, self.spec.options.get("project") or ".", self.host)
 
     @property
     def lock_path(self) -> str:
@@ -44,8 +47,32 @@ class UvEnvironment:
     def project_python(self) -> str:
         return "python"
 
+    def uv_exe(self) -> str:
+        """The `uv` program on the host: the `exe` setting, else `uv`, else (remote hosts) a usual install location."""
+        cached = getattr(self, "_exe", None)
+        if cached:
+            return cached
+        remote = self.host.kind != "local"
+        exe = self.spec.options.get("exe")
+        if exe:
+            found = HostPath(exe) if remote else exe
+        else:
+            found = "uv"
+            if remote:
+                for candidate in ("uv", HostPath("~/.local/bin/uv"), HostPath("~/.cargo/bin/uv")):
+                    try:
+                        if self.host.run([candidate, "--version"], timeout=30).returncode == 0:
+                            found = candidate
+                            break
+                    except HostError as e:
+                        if e.code:  # the connection failed: the next candidate would fail the same way
+                            raise
+                        continue
+        self._exe = found
+        return found
+
     def _uv_run(self) -> list[str]:
-        argv = ["uv", "run"]
+        argv = [self.uv_exe(), "run"]
         if self.host.exists(self.lock_path):
             argv.append("--frozen")
         elif self.spec.options.get("frozen"):
@@ -63,7 +90,7 @@ class UvEnvironment:
         prefix = self._uv_run()
         out: dict[str, str | None] = {"interpreter_version": None, "lockfile_hash": None, "lock_source": None}
         try:
-            v = self.host.run(["uv", "--version"], timeout=30)
+            v = self.host.run([self.uv_exe(), "--version"], timeout=30)
         except HostError as e:
             raise AcadusExpPluginError(f"uv is not available: {e}. Install it from https://docs.astral.sh/uv/ or choose another environment") from e
         if v.returncode != 0:
@@ -81,12 +108,12 @@ class UvEnvironment:
     def check(self) -> list[dict]:
         out: list[dict] = []
         try:
-            v = self.host.run(["uv", "--version"], timeout=30)
+            v = self.host.run([self.uv_exe(), "--version"], timeout=30)
             ok = v.returncode == 0
         except HostError:
             ok, v = False, None
         if not ok:
-            return [{"check": "uv", "status": "failed", "message": "uv is not on PATH (install it from https://docs.astral.sh/uv/)"}]
+            return [{"check": "uv", "status": "failed", "message": "uv is not on PATH of the host (install it from https://docs.astral.sh/uv/, or set `exe` in the uv environment)"}]
         out.append({"check": "uv", "status": "ok", "message": v.stdout.strip()})
         if not self.host.exists(self.project_dir):
             out.append({"check": "project", "status": "failed", "message": f"the uv project folder {self.project_dir} does not exist"})

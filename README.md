@@ -45,8 +45,8 @@ acadus-exp is under development. What exists today:
 - The extension interfaces (runner, host, scheduler, environment, tracker), the registry that
   discovers implementations through entry points, and the built-in `python` and `command`
   runners. `doctor` reports the registry and any configuration problems.
-- `acadus-exp run`, `status`, `logs`, `cancel`, `runs`, and `targets check` for local targets: host
-  `local`, scheduler `direct`, environments `bare`, `venv`, `uv`, `conda`, `docker`, and `podman`. A run is a detached job whose
+- `acadus-exp run`, `status`, `logs`, `cancel`, `runs`, and `targets check` for local and ssh targets: hosts
+  `local` and `ssh`, scheduler `direct`, environments `bare`, `venv`, `uv`, `conda`, `docker`, and `podman`. A run is a detached job whose
   state, log hashes, and output hashes come from the host helper, and it ends as a version 2 record.
   See [Running a producer](docs/running.md).
 - `acadus-exp serve mcp`, an MCP server with `doctor`, `manifest_check`, `targets_list`, `targets_check`, `run`, `status`, `logs`, `cancel`, `runs`, and `export`, and `acadus-exp agent install claude|codex`. See [MCP server](docs/mcp.md).
@@ -55,7 +55,9 @@ acadus-exp is under development. What exists today:
 - A deprecated `acadus` import that forwards to the helper, for projects that
   still import `acadus-provenance`'s package.
 
-Remote hosts, Slurm, the other environments (`apptainer`, `modules`), and experiments are planned and are not built. [Architecture](docs/architecture.md)
+- Remote runs over SSH: code shipping (`code: sync` of the tree at the run's commit plus the uncommitted changes, `clone`, `shared`), `data` mappings, per-run code directories with hard-linked unchanged files, and fetching only the declared artifacts with hash checks. See [Remote hosts](docs/remote.md).
+
+Slurm, the other environments (`apptainer`, `modules`), and experiments are planned and are not built. [Architecture](docs/architecture.md)
 separates what is planned from what exists.
 
 ## Install
@@ -133,6 +135,7 @@ output, and `-q` prints only that line. See [Commands](docs/cli.md).
 - [The manifest](docs/manifest.md): versions 1 and 2, parameters, migration
 - [Compute configuration](docs/configuration.md): layers, targets, validation
 - [Running a producer](docs/running.md): the local pipeline, states, locks, cancel
+- [Remote hosts](docs/remote.md): ssh targets, code shipping, data mappings, locks, troubleshooting
 - [Commands](docs/cli.md)
 - [MCP server](docs/mcp.md): tools for Claude Code, Codex, and other clients
 - [Architecture](docs/architecture.md): the planned layers and the run record

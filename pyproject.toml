@@ -36,6 +36,7 @@ command = "acadus_exp.runners:CommandRunner"
 
 [project.entry-points."acadus_exp.hosts"]         # where commands run and files go
 local = "acadus_exp.hosts.local:LocalHost"
+ssh = "acadus_exp.hosts.ssh:SshHost"
 
 [project.entry-points."acadus_exp.schedulers"]    # how a job starts and is tracked
 direct = "acadus_exp.schedulers.direct:DirectScheduler"
@@ -65,4 +66,6 @@ markers = [
   "docker: runs a producer in Docker; skipped without a docker daemon",
   "podman: runs a producer in Podman; skipped without a working podman",
   "conda: runs a producer in a conda environment; skipped without conda, mamba, or micromamba",
+  "ssh: needs an sshd to talk to (ACADUS_EXP_SSH_ALIAS), started by the CI job or by hand; skipped otherwise",
+  "live: runs against a real host named by ACADUS_EXP_LIVE_HOST; skipped otherwise, never in CI",
 ]

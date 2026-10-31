@@ -34,6 +34,7 @@ BUILTINS: dict[str, dict[str, str]] = {
     },
     "host": {
         "local": "acadus_exp.hosts.local:LocalHost",
+        "ssh": "acadus_exp.hosts.ssh:SshHost",
     },
     "scheduler": {
         "direct": "acadus_exp.schedulers.direct:DirectScheduler",
