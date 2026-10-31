@@ -1,0 +1,150 @@
+# Compute configuration
+
+A target says where and how a producer runs. Targets live in three YAML files, merged key by
+key. This page describes what `acadus-exp targets list` and `targets show` read today.
+Running on a target arrives in later releases.
+
+## Layers
+
+1. `~/.config/acadus/compute.yaml` (`$XDG_CONFIG_HOME/acadus/compute.yaml` when that variable holds an absolute path): a person's own targets, for every project.
+2. `.acadus/compute.yaml` (in git): the targets a project shares. Hosts appear only as `~/.ssh/config` aliases, and personal paths use `$USER` or are left to the next layer.
+3. `.acadus/compute.local.yaml` (git-ignored): personal overrides for this project.
+
+Missing files are fine. A file that is not valid YAML or not a mapping is reported and left out.
+
+### Merge rules
+
+- Mappings merge recursively.
+- A scalar or a list in a later layer replaces the earlier value. Lists are never concatenated.
+- A later layer can replace a mapping with a scalar (`scheduler: direct`) or the reverse, and the later one wins whole.
+- `key: null` removes the key, with everything an earlier layer set under it. Use it to drop a setting that does not fit a changed `kind`.
+
+`targets list` reports, for every key of a target, the layer that set it last.
+
+## The file
+
+```yaml
+targets:
+  laptop:
+    host: local
+    scheduler: direct
+    env: {kind: uv}
+  gpu-box:
+    host: {ssh: gpu-box}
+    workdir: /data/$USER/acadus
+    scheduler: direct
+    env: {kind: docker, image: ghcr.io/lab/train:2026-10, gpus: all}
+  cluster:
+    host: {ssh: delftblue}
+    workdir: /scratch/$USER/acadus
+    code: sync
+    setup: ["module load 2025 cuda/12.4"]
+    scheduler: {kind: slurm, partition: gpu-a100, time: "04:00:00", gpus: 1}
+    env: {kind: apptainer, image: "docker://ghcr.io/lab/train:2026-10", cache: /scratch/$USER/sif}
+    data: {data/imagenet: /scratch/shared/imagenet}
+default: laptop
+```
+
+Top-level keys are `targets` and `default` (a target name). A target is a host, a scheduler,
+an environment (`env`), and settings. The three nest: the scheduler starts the environment,
+which runs the producer.
+
+## Host
+
+`host: local` (the default), or `host: {ssh: ALIAS, user: ..., port: ...}`. `ssh` is an alias
+from `~/.ssh/config`, so ProxyJump, keys, and the agent work unchanged. The alias cannot hold
+spaces, start with `-`, or contain `@`. `user` and `port` are optional; in the shared project
+file they produce a warning, because they belong in `~/.ssh/config` or the local layer.
+
+## Scheduler
+
+`scheduler: direct` (the default) takes no settings. `scheduler: {kind: slurm, ...}` takes:
+
+| Key | Value |
+|---|---|
+| `partition`, `account`, `qos` | strings without spaces |
+| `time` | a quoted Slurm time: `M`, `M:S`, `H:M:S`, `D-H`, `D-H:M`, `D-H:M:S`. An unquoted `4:00:00` is read by YAML as a number and is rejected |
+| `nodes`, `cpus` | positive integers |
+| `gpus` | a count, or `TYPE:COUNT` such as `a100:2` |
+| `mem` | a size such as `32G`; a bare number is megabytes |
+| `extra` | a list of extra directives, kept as written |
+
+`slurm` on a local host is allowed and produces a warning: it needs `sbatch` on this machine,
+which `targets check` will verify.
+
+## Environment
+
+`env: {kind: ...}`, or a bare kind name when the kind needs no settings. Relative paths in
+`venv.path` and `uv.project` resolve against the run's code directory.
+
+| Kind | Settings |
+|---|---|
+| `bare` | `interpreter` (default: the system one) |
+| `venv` | `path` (required), `requirements` (project-relative) |
+| `uv` | `python`, `project` (project-relative folder with `pyproject.toml` and `uv.lock`), `frozen` |
+| `conda` | exactly one of `name` and `prefix`; `tool`: `conda`, `mamba`, or `micromamba` |
+| `modules` | `load` (required list), `purge`, `inner` |
+| `docker`, `podman` | `image` (required), `mounts`, `gpus`, `extra_args` |
+| `apptainer` | `image` (required), `mounts`, `nv` or `gpus`, `cache`, `extra_args` |
+
+`mounts` entries are `SOURCE:/TARGET` or `SOURCE:/TARGET:ro|rw`. `gpus` is `all`, a count, a
+device list, or `false`; for apptainer, a truthy `gpus` means `nv: true`, and the two must
+agree when both are given.
+
+### Why `modules` is an environment and `setup` also exists
+
+`modules` is an environment kind, as in the plan, because the loaded modules are part of what
+the run used, and a run record can store them as the environment's identity. A `setup` line is
+opaque shell and cannot be recorded that way. `inner` (default `bare`; also `venv`, `uv`, or
+`conda`) says what runs once the modules are loaded, so Python from a module plus a virtual
+environment is `{kind: modules, load: [python/3.12], inner: {kind: venv, path: .venv}}`.
+Use `setup` for lines that do not describe the environment, such as the module that provides
+`apptainer` itself, or an `export`.
+
+## Settings
+
+| Key | Meaning |
+|---|---|
+| `workdir` | Where runs live: `<workdir>/<project>/<run id>/`. Required for an ssh host. On a remote host it must be absolute, start with `~`, or start with a variable; a relative path is an error |
+| `code` | `sync` (rsync of the tree at the run's commit plus the dirty patch), `clone` (git clone at the commit), or `shared` (the host sees the same files). Default: `sync` for ssh, `shared` for local. `sync` and `clone` need a `workdir` |
+| `shared_path` | With `code: shared` on an ssh host: where the project folder appears on the host |
+| `shared_acknowledged` | With `code: shared` on an ssh host and no `shared_path`: `true` says the host sees the same path as this machine. One of the two is required |
+| `setup` | Shell lines run before the environment starts; a single string is one line |
+| `env_vars` | A list of variable names to pass through. Values are never stored in configuration or in a resolved target; a mapping is an error |
+| `data` | Inputs that already live on the host: project-relative path to absolute host path. Keys cannot be absolute, start with `~` or `$`, or contain `..` |
+
+## Variables
+
+`$USER`, `${USER}`, and other `$VAR` or `${VAR}` references in string settings are expanded
+when the target is resolved, for the machine that will use them:
+
+- Local host: variables set in the local environment are replaced, and `$USER` is the local user. A variable that is not set stays as written and produces a warning.
+- ssh host: `$USER` becomes the SSH user when it is known, which means `host.user` is set. When it is not known, `$USER` stays as written, and the remote shell expands it to the remote account when a command uses the path. Every other variable stays as written, because the local environment says nothing about the remote one.
+- `${VAR:-x}` and other shell forms stay as written.
+- `setup`, scheduler `extra`, and container `extra_args` are never expanded, since the shell that runs them does it. `host` is never expanded.
+
+An implementation that uses a path setting on a remote host must therefore pass it to the
+remote shell in a form that allows variable expansion.
+
+## Validation
+
+Every target is checked when the configuration loads. A problem has a severity, the file,
+the target name, and the field. A target with an error is listed as invalid and cannot be
+resolved; warnings do not block it.
+
+Errors: unknown keys (with a suggestion when one is close), unknown host, scheduler, or
+environment kinds, a missing `image`, `path`, `load`, or alias, malformed mounts, times,
+sizes, and ports, a relative `workdir` or cache or conda prefix on an ssh host, a missing
+`workdir` on an ssh host, `code: shared` on an ssh host without `shared_path` or
+`shared_acknowledged`, `shared_path` without `code: shared`, `data` keys that are not
+project-relative, `env_vars` given values, `modules` nested in `modules`, and a container kind
+inside `modules`.
+
+Warnings: `slurm` on a local host, `docker` or `podman` under `slurm`, `modules` on a local
+host, `user` or `port` in the shared project file, a variable that is not set locally.
+
+Checks against a real host (`sbatch` present, daemon access, writable `workdir`) belong to a
+later `targets check`.
+
+Kinds that a plugin adds through the [registry](architecture.md) are accepted and their
+settings are kept as given, without field checks.

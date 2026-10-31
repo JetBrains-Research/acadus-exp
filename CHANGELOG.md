@@ -12,6 +12,15 @@
 - `acadus-exp export RUN` writes the `acadus-run/2` export of a finished run.
 - `ExpError` can carry extra keys, which the failure line prints.
 
+### Manifest version 2, compute configuration, and extension interfaces
+
+- `acadus_exp.manifest` reads `.acadus/manifest.yaml` versions 1 and 2 into one model. Version 1 follows the plugin's parser: the same defaults, and the same skip-and-report problems and messages. Version 2 adds a producer's `run:` block (`python` or `command`), declared `params`, a default `target`, and `params_style`. `script:` stays as shorthand for the Python runner.
+- `resolve_params` coerces `--param` strings to the declared types, checks `choices`, and reports unknown names and missing values together, in name order.
+- `acadus-exp manifest check` prints problems as JSON. `acadus-exp manifest migrate [--dry-run]` changes the version line and keeps everything else as it was, so it needs no round-trip YAML dependency. The plugin does not read version 2 yet. A JSON Schema for version 2 ships in `acadus_exp/schema/`.
+- `acadus_exp.compute` loads the three configuration layers (`~/.config/acadus/compute.yaml`, `.acadus/compute.yaml`, `.acadus/compute.local.yaml`), merges them key by key with `null` deletion, expands `$USER` and `${VAR}` for the machine that uses the setting, and validates every host, scheduler, environment, and setting combination with located messages. `acadus-exp targets list` and `targets show` print the result, with the layer of each key.
+- `acadus_exp.interfaces` defines the Runner, Host, Scheduler, Environment, and Tracker protocols with `api_version` 1. `acadus_exp.registry` discovers built-ins and the entry points of the five groups, checks versions and operations, and reports broken plugins without failing. The `python` and `command` runners are built in.
+- `doctor` reports the registry, manifest and configuration problems, and the API version.
+
 ### Repository scaffold
 
 - A Python package, `acadus-exp` (import name `acadus_exp`, Python 3.12 or later, `src/` layout, Hatch build), with the console script `acadus-exp`, the extras `dev` and `mcp`, and a committed `uv.lock`. The entry point groups `acadus_exp.runners`, `acadus_exp.hosts`, `acadus_exp.schedulers`, `acadus_exp.environments`, and `acadus_exp.trackers` are declared as commented placeholders in `pyproject.toml`.

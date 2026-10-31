@@ -24,6 +24,8 @@ PAGES = [
     ("index", "README.md", "Overview"),
     ("getting-started", "docs/getting-started.md", "Getting started"),
     ("artifacts", "docs/artifacts.md", "Artifacts"),
+    ("manifest", "docs/manifest.md", "Manifest"),
+    ("configuration", "docs/configuration.md", "Compute configuration"),
     ("cli", "docs/cli.md", "Commands"),
     ("run-format", "docs/run-format.md", "Run format"),
     ("architecture", "docs/architecture.md", "Architecture"),
