@@ -1,0 +1,48 @@
+[build-system]
+requires = ["hatchling>=1.24"]
+build-backend = "hatchling.build"
+
+[project]
+name = "acadus-exp"
+version = "0.1.0.dev0"
+description = "Run a research project's experiments locally or on remote machines and record every run as provenance."
+readme = "README.md"
+requires-python = ">=3.12"
+license = { text = "MIT" }
+authors = [{ name = "Roham Koohestani" }]
+keywords = ["research", "experiments", "provenance", "slurm", "reproducibility"]
+
+dependencies = [
+  "PyYAML>=6.0",
+]
+
+[project.urls]
+Repository = "https://github.com/JetBrains-Research/acadus-exp"
+Documentation = "https://github.com/JetBrains-Research/acadus-exp/tree/main/docs"
+
+[project.optional-dependencies]
+mcp = ["mcp>=2.2,<3"]
+dev = ["pytest>=8", "pytest-xdist>=3.5", "ruff>=0.6", "markdown>=3.5"]
+
+[project.scripts]
+acadus-exp = "acadus_exp.cli:main"
+
+# Extension points. Each group is empty today; a later release registers its built-in
+# implementations here and discovers third-party ones through the same group. See docs/architecture.md.
+#
+# [project.entry-points."acadus_exp.runners"]       # producer to command
+# [project.entry-points."acadus_exp.hosts"]         # where commands run and files go
+# [project.entry-points."acadus_exp.schedulers"]    # how a job starts and is tracked
+# [project.entry-points."acadus_exp.environments"]  # what the command runs inside
+# [project.entry-points."acadus_exp.trackers"]      # optional mirrors to MLflow or W&B
+
+[tool.hatch.build.targets.wheel]
+# `acadus` is the deprecated import name of acadus-provenance, kept as a shim for one release.
+packages = ["src/acadus_exp", "src/acadus"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "tests", "docs", "README.md", "LICENSE", "CHANGELOG.md"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
