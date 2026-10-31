@@ -300,7 +300,7 @@ file directly as JSON.
 
 ```sh
 acadus-exp experiment export ID [--outcome supports|contradicts|mixed|inconclusive] [--statement TEXT]
-                                [--out DIR] [--run-format acadus-run/1|acadus-run/2] [--allow-incomplete]
+                                [--out DIR] [--run-format acadus-run/2|acadus-run/1] [--allow-incomplete]
 ```
 
 Writes, in `.acadus/exports/<id>/` (or `--out`):

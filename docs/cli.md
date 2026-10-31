@@ -274,7 +274,7 @@ acadus-exp experiment list
 acadus-exp experiment compare ID [--metric ARTIFACT]... [--format json|table]
 acadus-exp experiment aggregate ID [--metric ARTIFACT]...
 acadus-exp experiment export ID [--outcome OUTCOME] [--statement TEXT] [--out DIR]
-                                [--run-format acadus-run/1|acadus-run/2] [--allow-incomplete]
+                                [--run-format acadus-run/2|acadus-run/1] [--allow-incomplete]
 ```
 
 An experiment is a sweep of one producer over parameters and seeds, declared in

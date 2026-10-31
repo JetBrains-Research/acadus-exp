@@ -163,13 +163,13 @@ def test_export_writes_one_file_per_run_and_a_bundle(sw, capsys):  # noqa: F811
     assert code == 0 and out["runs"] == 8 and out["excluded"] == 0 and len(out["files"]) == 8
     directory = sw.root / ".acadus" / "exports" / "sweep"
     manifest = json.loads((directory / "bundle.json").read_text())
-    assert manifest["format"] == "acadus-experiment-bundle/1" and manifest["experiment_id"] == "sweep" and manifest["run_format"] == "acadus-run/1"
+    assert manifest["format"] == "acadus-experiment-bundle/1" and manifest["experiment_id"] == "sweep" and manifest["run_format"] == "acadus-run/2"
     assert len(manifest["runs"]) == 8 and manifest["tests"] == [{"idea": IDEA, "version": 2}]
     assert manifest["aggregate"]["export"] and (directory / manifest["aggregate"]["export"]).is_file()
     assert manifest["aggregate"]["path"] == ".acadus/experiments/sweep/aggregate.json"
     for r in manifest["runs"]:
         e = json.loads((directory / r["file"]).read_text())
-        assert e["format"] == "acadus-run/1" and e["run"]["experiment_id"] == "sweep" and e["run"]["run_id"] == r["run_id"]
+        assert e["format"] == "acadus-run/2" and e["run"]["experiment_id"] == "sweep" and e["run"]["run_id"] == r["run_id"]
         assert e["tests"] == [{"idea": IDEA, "version": 2}] and e["run"]["params"]["lr"] in (0.1, 0.2)
     assert manifest["total_bytes"] == out["total_bytes"] and manifest["kb_command"] == out["command"]
     argv = out["argv"]
@@ -181,8 +181,8 @@ def test_export_writes_one_file_per_run_and_a_bundle(sw, capsys):  # noqa: F811
 
 def test_export_run_format_two_and_placeholders(sw, capsys):  # noqa: F811
     finished_sweep(sw, capsys)
-    code, out = run_cli(capsys, "experiment", "export", "sweep", "--run-format", "acadus-run/2", "--out", str(sw.root / "bundle"))
-    assert json.loads(open(out["files"][0]).read())["format"] == "acadus-run/2"
+    code, out = run_cli(capsys, "experiment", "export", "sweep", "--run-format", "acadus-run/1", "--out", str(sw.root / "bundle"))
+    assert json.loads(open(out["files"][0]).read())["format"] == "acadus-run/1"
     assert out["directory"] == str((sw.root / "bundle").resolve())
     assert "OUTCOME" in out["argv"] and any("replace OUTCOME" in w for w in out["warnings"])
 

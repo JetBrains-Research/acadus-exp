@@ -4,7 +4,7 @@ The files go to `.acadus/exports/<experiment id>/`: `<run id>.json` for each fin
 `<aggregate run id>.json` for the aggregate, and `bundle.json` listing them. The command printed is
 `acadus-kb ideation result add` with one `--run` per run, so one result cites every run. acadus-kb
 accepts at most 50 runs and 1,000,000 bytes of exports per result, and reads the format name
-`acadus-run/1`; the files carry that name by default (`run_format`), since `acadus-run/2` only adds keys.
+`acadus-run/1` or `acadus-run/2`; the files carry `acadus-run/2` by default (`run_format`), and `acadus-run/1` is there for older acadus-kb builds, which ignore the version 2 keys.
 See `docs/experiments.md`.
 """
 from __future__ import annotations
@@ -71,7 +71,7 @@ def kb_command(files: list[Path], tests: list[dict], outcome: str | None, statem
     return argv
 
 
-def export_bundle(root: Path, state: dict, *, aggregate: dict | None, out_dir: Path | None = None, run_format: str = "acadus-run/1",
+def export_bundle(root: Path, state: dict, *, aggregate: dict | None, out_dir: Path | None = None, run_format: str = "acadus-run/2",
                   outcome: str | None = None, statement: str | None = None, allow_incomplete: bool = False) -> dict:
     """Writes the bundle and returns its description (the JSON of the command)."""
     root = Path(root)

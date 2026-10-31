@@ -207,7 +207,7 @@ def experiment_export(ctx, experiment: ExperimentArg,
                       statement: Annotated[str | None, Field(description="What the result shows, in the person's words.")] = None,
                       allow_incomplete: Annotated[bool, Field(description="Export the finished runs although some planned runs did not finish.")] = False) -> dict:
     return call_cli(ctx, cli.cmd_experiment_export, experiment=experiment, outcome=outcome, statement=statement, out=None,
-                    run_format="acadus-run/1", allow_incomplete=allow_incomplete)
+                    run_format="acadus-run/2", allow_incomplete=allow_incomplete)
 
 
 def _load_server_class():

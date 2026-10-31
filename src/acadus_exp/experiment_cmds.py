@@ -236,7 +236,7 @@ def cmd_export(args) -> dict:
     if any(i["state"] == "finished" for i in state["items"]):
         agg = aggregate.write_aggregate(root, state, producer, metrics)
     out_dir = Path(args.out).resolve() if getattr(args, "out", None) else None
-    res = bundle.export_bundle(root, state, aggregate=agg, out_dir=out_dir, run_format=getattr(args, "run_format", "acadus-run/1"),
+    res = bundle.export_bundle(root, state, aggregate=agg, out_dir=out_dir, run_format=getattr(args, "run_format", "acadus-run/2"),
                                outcome=getattr(args, "outcome", None), statement=getattr(args, "statement", None),
                                allow_incomplete=bool(getattr(args, "allow_incomplete", False)))
     _say(f"wrote {res['runs']} run exports and {res['bundle']}")
@@ -288,8 +288,8 @@ def add_parsers(sub, common) -> None:
     xp.add_argument("--outcome", choices=list(bundle.OUTCOMES), help="the result's outcome, to fill into the printed command")
     xp.add_argument("--statement", help="the result's statement, to fill into the printed command")
     xp.add_argument("--out", metavar="DIR", help="the folder for the bundle (default: .acadus/exports/ID/)")
-    xp.add_argument("--run-format", choices=list(bundle.RUN_FORMATS), default="acadus-run/1",
-                    help="the format name in each export (default acadus-run/1, the one acadus-kb reads)")
+    xp.add_argument("--run-format", choices=list(bundle.RUN_FORMATS), default="acadus-run/2",
+                    help="the format name in each export (default acadus-run/2; acadus-run/1 for older acadus-kb builds)")
     xp.add_argument("--allow-incomplete", action="store_true", help="export the finished runs although some planned runs did not finish")
     xp.set_defaults(func=cmd_export)
 
