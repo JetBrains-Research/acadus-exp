@@ -32,6 +32,7 @@ PAGES = [
     ("cli", "docs/cli.md", "Commands"),
     ("mcp", "docs/mcp.md", "MCP server"),
     ("run-format", "docs/run-format.md", "Run format"),
+    ("implementations", "docs/implementations.md", "Implementation records"),
     ("architecture", "docs/architecture.md", "Architecture"),
 ]
 

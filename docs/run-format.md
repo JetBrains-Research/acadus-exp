@@ -491,7 +491,9 @@ ignore keys they do not know. A file is at most 1,000,000 bytes (not 2^20).
           "runner": "acadus-exp", "state": "finished", "experiment_id": "exp-lr-sweep",
           "environment_identity": {"kind": "apptainer", "identity": "image=sha256:..."},
           "target": {"name": "cluster", "host": {"kind": "ssh"}, "scheduler": {"kind": "slurm"}, "environment": {"kind": "apptainer"}},
-          "params": {"lr": 0.1}, "seed": 7},
+          "params": {"lr": 0.1}, "seed": 7,
+          "implementation": {"id": "impl-probe-k3x9q2", "plan": "plan-probe-m4n8r1", "idea": "idea-...-k3x5q2@2",
+                             "base_commit": "0123...", "head_commit": "89ab..."}},
   "fingerprint": {"producerId": "train", "inputsHash": "sha256:...", "outputsHash": {"acc": "sha256:..."},
                   "producedAtCommit": "0123...", "producedAtIso": "...", "producedDirty": false,
                   "fingerprintVersion": 2},
@@ -512,6 +514,7 @@ ignore keys they do not know. A file is at most 1,000,000 bytes (not 2^20).
 | `run.repo` | `repo_root` with `\` turned into `/`; left out when empty, absolute, on a drive, longer than 500 characters, or holding `..` |
 | **`run.runner`**, **`run.state`** | `runner`, `state` |
 | **`run.experiment_id`**, **`run.seed`**, **`run.params`** | the same fields, when present (`params` also when not empty) |
+| **`run.implementation`** | `{id, plan, idea, base_commit, head_commit}` of the newest `done` [implementation record](implementations.md) whose `producers` include the producer and whose `head_commit` is the run's commit or an ancestor of it. Left out when none matches, when the run is not in git, or when it has no commit. `idea` is `idea@version`, with `acadus-kb:<kb id>/` in front when the record names the knowledge base |
 | **`run.environment_identity`** | `{kind, identity}` only, never `details` |
 | **`run.target`** | `{name, host: {kind}, scheduler: {kind}, environment: {kind}}`, with no alias, host name, path, partition, image, or other setting |
 | `fingerprint.producerId`, `inputsHash`, `producedAtIso`, `producedDirty` | `producer_id`, `inputs_hash`, `produced_at`, `produced_dirty` |

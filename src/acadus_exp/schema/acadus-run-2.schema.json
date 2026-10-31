@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "acadus-run-2.schema.json",
   "title": "Run export, format acadus-run/2",
-  "description": "One JSON file per finished run, read by `acadus-kb ideation result add`. It has every key of acadus-run/1 under the same names, plus run.runner, run.state, run.experiment_id, run.environment_identity, run.target, run.params, run.seed, fingerprint.fingerprintVersion, and fingerprint.patchHash. Keys the format does not name are allowed and ignored. A file is at most 1,000,000 bytes.",
+  "description": "One JSON file per finished run, read by `acadus-kb ideation result add`. It has every key of acadus-run/1 under the same names, plus run.runner, run.state, run.experiment_id, run.environment_identity, run.target, run.params, run.seed, the optional run.implementation, fingerprint.fingerprintVersion, and fingerprint.patchHash. Keys the format does not name are allowed and ignored. A file is at most 1,000,000 bytes.",
   "type": "object",
   "required": ["format", "project", "producer", "run", "fingerprint"],
   "properties": {
@@ -73,7 +73,19 @@
           }
         },
         "params": { "type": ["object", "null"] },
-        "seed": { "type": ["integer", "null"] }
+        "seed": { "type": ["integer", "null"] },
+        "implementation": {
+          "type": "object",
+          "description": "The implementation record behind the producer: the newest done record that lists the producer and whose head commit is the run's commit or an ancestor of it. Left out when none matches or the run is not in git.",
+          "required": ["id", "plan", "idea", "base_commit", "head_commit"],
+          "properties": {
+            "id": { "type": "string", "pattern": "^impl-[a-z0-9-]+-[a-z0-9]{6}$", "maxLength": 128 },
+            "plan": { "$ref": "#/$defs/name" },
+            "idea": { "type": "string", "pattern": "^(acadus-kb:kb-[0-9a-hjkmnp-tv-z]{26}/)?idea-[a-z0-9-]+-[a-z2-7]{6}@[1-9][0-9]*$" },
+            "base_commit": { "$ref": "#/$defs/commit" },
+            "head_commit": { "$ref": "#/$defs/commit" }
+          }
+        }
       }
     },
     "fingerprint": {
@@ -110,6 +122,7 @@
   },
   "$defs": {
     "name": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:+-]{0,127}$" },
+    "commit": { "type": "string", "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$" },
     "part": {
       "type": "object",
       "required": ["kind"],

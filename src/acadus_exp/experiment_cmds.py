@@ -238,7 +238,8 @@ def cmd_export(args) -> dict:
     out_dir = Path(args.out).resolve() if getattr(args, "out", None) else None
     res = bundle.export_bundle(root, state, aggregate=agg, out_dir=out_dir, run_format=getattr(args, "run_format", "acadus-run/2"),
                                outcome=getattr(args, "outcome", None), statement=getattr(args, "statement", None),
-                               allow_incomplete=bool(getattr(args, "allow_incomplete", False)))
+                               allow_incomplete=bool(getattr(args, "allow_incomplete", False)),
+                               kb_experiment=not getattr(args, "omit_experiment", False))
     _say(f"wrote {res['runs']} run exports and {res['bundle']}")
     _say("record one result citing every run with:")
     _say(res["command"])
@@ -290,6 +291,8 @@ def add_parsers(sub, common) -> None:
     xp.add_argument("--out", metavar="DIR", help="the folder for the bundle (default: .acadus/exports/ID/)")
     xp.add_argument("--run-format", choices=list(bundle.RUN_FORMATS), default="acadus-run/2",
                     help="the format name in each export (default acadus-run/2; acadus-run/1 for older acadus-kb builds)")
+    xp.add_argument("--omit-experiment", action="store_true",
+                    help="leave --experiment out of the printed command, for an acadus-kb build that does not read the bundle manifest")
     xp.add_argument("--allow-incomplete", action="store_true", help="export the finished runs although some planned runs did not finish")
     xp.set_defaults(func=cmd_export)
 

@@ -253,7 +253,7 @@ def cmd_export(args) -> dict:
         if isinstance(declared, str) and declared.strip():
             name = declared
     try:
-        out = runformat.write_export(found, name, Path(root) / ".acadus" / "exports")
+        out = runformat.write_export(found, name, Path(root) / ".acadus" / "exports", root=root)
     except runformat.ExportRefused as e:
         raise ExpError(str(e), code=e.code) from e
     say(f"wrote {out}")

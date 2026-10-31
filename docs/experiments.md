@@ -308,8 +308,9 @@ Writes, in `.acadus/exports/<id>/` (or `--out`):
 - `<run id>.json`, the export of each finished run ([Run format](run-format.md#the-export)),
 - `<aggregate run id>.json`, the export of the aggregate record (listed in the bundle, not cited),
 - `bundle.json`, which lists the runs (file, configuration, seed, params), the runs left out and their
-  states, the aggregate (path, run id, export file), the experiment id, `tests`, the commit, the sizes,
-  and the command.
+  states, the aggregate (path, run id, export file, and its numbers), the experiment id, `tests`, the
+  commit, the sizes, and the command. Its format is `acadus-experiment-bundle/1`, see
+  [The bundle manifest](#the-bundle-manifest).
 
 It also writes the aggregate first (as `experiment aggregate` does) and prints the exact command that
 records one result citing every run:
@@ -317,7 +318,8 @@ records one result citing every run:
 ```sh
 acadus-kb ideation result add --tests idea-trust-calibration-probe-k3x9q2@2 --outcome supports \
   --statement 'Depth 4 beat depth 2 at every learning rate.' \
-  --run /abs/proj/.acadus/exports/lr-depth/train-2026-10-31T12-00-01-123.json --run ...
+  --run /abs/proj/.acadus/exports/lr-depth/train-2026-10-31T12-00-01-123.json --run ... \
+  --experiment /abs/proj/.acadus/exports/lr-depth/bundle.json
 ```
 
 `--tests` comes from the experiment (`acadus-kb:<kb id>/<idea>@<n>` when the experiment names a
@@ -341,10 +343,38 @@ planned runs is refused with `code: experiment-incomplete`; `--allow-incomplete`
 ones and lists the others under `excluded`. A run that cannot be exported (no fingerprint, no commit on
 a clean tree) is refused with the code of [Run format](run-format.md#the-export).
 
-acadus-kb reads the format name `acadus-run/1` today. `acadus-run/2` has every key of version 1 under
-the same names, so the bundle's files carry the name `acadus-run/1` by default and keep the version 2
-keys, which acadus-kb ignores. `--run-format acadus-run/2` writes the version 2 name, for when
-acadus-kb reads it. `acadus-exp export RUN` keeps writing `acadus-run/2`.
+Each run export carries `run.implementation` when an [implementation record](implementations.md) is
+behind the producer.
+
+The bundle files carry the name `acadus-run/2`. `--run-format acadus-run/1` writes the version 1 name for
+an acadus-kb build that reads only version 1; it ignores the version 2 keys. `--experiment` needs an
+acadus-kb build that reads the bundle manifest; `--omit-experiment` leaves it out of the printed command
+for an older build, and the result then has no experiment block.
+
+### The bundle manifest
+
+`bundle.json` has the format name `acadus-experiment-bundle/1` and the JSON Schema
+`schema/acadus-experiment-bundle-1.schema.json`. acadus-kb keeps a copy of the schema and reads the file
+through `ideation result add --experiment`. Its keys:
+
+| Key | Holds |
+|---|---|
+| `format`, `experiment_id`, `project`, `producer`, `tests`, `target`, `commit`, `run_format` | The experiment and how it ran |
+| `runs` | One entry per cited run: `run_id`, `file`, `configuration`, `seed`, `params` |
+| `excluded` | The planned runs left out, with their states |
+| `aggregate` | `null`, or `path`, `run_id`, `export` (the aggregate record's export file), `metrics` (the value artifacts), and `configurations`: per configuration `id`, `key`, `params`, `run_ids`, and for each metric `n`, `mean`, `std` (`null` for one value), `min`, and `max` |
+| `total_bytes`, `limits`, `kb_command` | The size of the exports, the limits checked, and the printed command |
+
+The numbers are those of `aggregate.json` over the finished runs. acadus-kb stores `experiment_id` and
+the `aggregate`, and checks that every cited run has that `experiment_id`.
+
+Limits of the manifest, checked before it is written:
+
+| Limit | Value | Code |
+|---|---|---|
+| Configurations in the aggregate | 50 | `aggregate-too-large` |
+| Metrics in the aggregate | 50 | `aggregate-too-large` |
+| Size of `bundle.json` | 200,000 bytes | `manifest-too-large` |
 
 ## Job arrays on Slurm
 

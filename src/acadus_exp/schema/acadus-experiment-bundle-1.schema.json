@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "acadus-experiment-bundle-1.schema.json",
+  "title": "Experiment bundle manifest, .acadus/exports/<experiment id>/bundle.json, format acadus-experiment-bundle/1",
+  "description": "Written by `acadus-exp experiment export` next to one run export per finished run. `acadus-kb ideation result add --experiment` reads it: the experiment id and the aggregate go into the result, and every cited run must carry the experiment id. Keys the format does not name are allowed and ignored. A file is at most 200,000 bytes.",
+  "type": "object",
+  "required": ["format", "experiment_id", "runs", "aggregate"],
+  "properties": {
+    "format": { "const": "acadus-experiment-bundle/1" },
+    "experiment_id": { "$ref": "#/$defs/name" },
+    "project": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "producer": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "tests": {
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "required": ["idea", "version"],
+        "properties": {
+          "kb": { "type": ["string", "null"], "pattern": "^kb-[0-9a-hjkmnp-tv-z]{26}$" },
+          "idea": { "type": "string", "pattern": "^idea-[a-z0-9-]+-[a-z2-7]{6}$" },
+          "version": { "type": "integer", "minimum": 1 }
+        }
+      }
+    },
+    "target": { "type": ["string", "object", "null"] },
+    "commit": { "type": ["string", "null"], "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$" },
+    "run_format": { "enum": ["acadus-run/1", "acadus-run/2"] },
+    "runs": {
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "type": "object",
+        "required": ["run_id", "file"],
+        "properties": {
+          "run_id": { "$ref": "#/$defs/name" },
+          "file": { "type": "string", "minLength": 1, "maxLength": 300 },
+          "configuration": { "type": "string", "maxLength": 1000 },
+          "seed": { "type": ["integer", "null"] },
+          "params": { "type": ["object", "null"] }
+        }
+      }
+    },
+    "excluded": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "run_id": { "type": ["string", "null"] },
+          "configuration": { "type": "string" },
+          "seed": { "type": ["integer", "null"] },
+          "state": { "type": "string" }
+        }
+      }
+    },
+    "aggregate": {
+      "description": "Null when the experiment has no aggregate. `export` is the file name of the aggregate record's export, or null when that export failed.",
+      "type": ["object", "null"],
+      "required": ["run_id", "metrics", "configurations"],
+      "properties": {
+        "path": { "type": "string", "maxLength": 500 },
+        "run_id": { "$ref": "#/$defs/name" },
+        "export": { "type": ["string", "null"], "maxLength": 300 },
+        "metrics": { "type": "array", "maxItems": 50, "items": { "$ref": "#/$defs/name" } },
+        "configurations": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "required": ["id", "key", "run_ids", "metrics"],
+            "properties": {
+              "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+              "key": { "type": "string", "maxLength": 1000 },
+              "params": { "type": ["object", "null"] },
+              "run_ids": { "type": "array", "maxItems": 50, "items": { "$ref": "#/$defs/name" } },
+              "metrics": {
+                "type": "object",
+                "maxProperties": 50,
+                "additionalProperties": {
+                  "type": "object",
+                  "required": ["n", "mean", "std", "min", "max"],
+                  "properties": {
+                    "n": { "type": "integer", "minimum": 0 },
+                    "mean": { "type": ["number", "null"] },
+                    "std": { "type": ["number", "null"] },
+                    "min": { "type": ["number", "null"] },
+                    "max": { "type": ["number", "null"] }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "total_bytes": { "type": "integer", "minimum": 0 },
+    "limits": { "type": "object" },
+    "kb_command": { "type": "string" }
+  },
+  "$defs": {
+    "name": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:+-]{0,127}$" }
+  }
+}

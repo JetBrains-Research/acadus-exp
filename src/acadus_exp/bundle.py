@@ -5,7 +5,8 @@ The files go to `.acadus/exports/<experiment id>/`: `<run id>.json` for each fin
 `acadus-kb ideation result add` with one `--run` per run, so one result cites every run. acadus-kb
 accepts at most 50 runs and 1,000,000 bytes of exports per result, and reads the format name
 `acadus-run/1` or `acadus-run/2`; the files carry `acadus-run/2` by default (`run_format`), and `acadus-run/1` is there for older acadus-kb builds, which ignore the version 2 keys.
-See `docs/experiments.md`.
+The command also passes the bundle manifest with `--experiment`, so the result keeps the experiment id and its aggregate.
+`bundle.json` has the format `acadus-experiment-bundle/1` (`schema/acadus-experiment-bundle-1.schema.json`). See `docs/experiments.md`.
 """
 from __future__ import annotations
 
@@ -15,12 +16,16 @@ from pathlib import Path
 
 import yaml
 
-from . import runformat, runstore
+from . import implementations, runformat, runstore
 from .errors import ExpError
 
 BUNDLE_FORMAT = "acadus-experiment-bundle/1"
 KB_MAX_RUNS = 50
 KB_MAX_BYTES = 1_000_000
+KB_MAX_CONFIGURATIONS = 50
+KB_MAX_METRICS = 50
+KB_MAX_MANIFEST_BYTES = 200_000
+BUNDLE_SCHEMA = "acadus-experiment-bundle-1.schema.json"
 RUN_FORMATS = ("acadus-run/1", "acadus-run/2")
 OUTCOMES = ("supports", "contradicts", "mixed", "inconclusive")
 
@@ -42,12 +47,12 @@ def project_label(root: Path) -> str:
     return root.name
 
 
-def _export_of(root: Path, run_id: str, project: str, run_format: str) -> dict:
+def _export_of(root: Path, run_id: str, project: str, run_format: str, records: list[dict] | None = None) -> dict:
     rec = runstore.read_run(root, run_id)
     if rec is None:
         raise ExpError(f"run '{run_id}' has no record", code="run-not-found")
     try:
-        export = runformat.build_export(rec, project)
+        export = runformat.build_export(rec, project, root=root, implementation_records=records)
     except runformat.ExportRefused as e:
         raise ExpError(f"run '{run_id}' cannot be exported: {e}", code=e.code, run_id=run_id) from e
     export["format"] = run_format
@@ -63,16 +68,29 @@ def kb_tests_ref(tests: list[dict]) -> str | None:
     return f"acadus-kb:{t['kb']}/{ref}" if t.get("kb") else ref
 
 
-def kb_command(files: list[Path], tests: list[dict], outcome: str | None, statement: str | None) -> list[str]:
+def kb_command(files: list[Path], tests: list[dict], outcome: str | None, statement: str | None, bundle_file: Path | None = None) -> list[str]:
+    """The `acadus-kb ideation result add` argv; `--experiment` names the bundle manifest when `bundle_file` is given."""
     argv = ["acadus-kb", "ideation", "result", "add", "--tests", kb_tests_ref(tests) or "IDEA@N",
             "--outcome", outcome or "OUTCOME", "--statement", statement or "WHAT THE RESULT SHOWS"]
     for f in files:
         argv += ["--run", str(f)]
+    if bundle_file is not None:
+        argv += ["--experiment", str(bundle_file)]
     return argv
 
 
+def aggregate_summary(document: dict) -> dict:
+    """What the manifest keeps of `aggregate.json`: the metrics and, per configuration, its id, key, params, the runs
+    it covers, and `n`, `mean`, `std`, `min`, `max` of each metric."""
+    keep = ("n", "mean", "std", "min", "max")
+    return {"metrics": list(document.get("metrics") or []),
+            "configurations": [{"id": c["id"], "key": c["key"], "params": c["params"], "run_ids": list(c["run_ids"]),
+                                "metrics": {m: {k: v[k] for k in keep} for m, v in c["metrics"].items()}}
+                               for c in document["configurations"]]}
+
+
 def export_bundle(root: Path, state: dict, *, aggregate: dict | None, out_dir: Path | None = None, run_format: str = "acadus-run/2",
-                  outcome: str | None = None, statement: str | None = None, allow_incomplete: bool = False) -> dict:
+                  outcome: str | None = None, statement: str | None = None, allow_incomplete: bool = False, kb_experiment: bool = True) -> dict:
     """Writes the bundle and returns its description (the JSON of the command)."""
     root = Path(root)
     exp_id = state["experiment_id"]
@@ -97,7 +115,8 @@ def export_bundle(root: Path, state: dict, *, aggregate: dict | None, out_dir: P
         raise ExpError(f"experiment '{exp_id}' has {len(finished)} finished runs, and acadus-kb records at most {KB_MAX_RUNS} in one result. "
                        f"Split the experiment (fewer seeds or configurations per file)", code="too-many-runs", runs=len(finished), limit=KB_MAX_RUNS)
     project = project_label(root)
-    exports = [(i, _export_of(root, i["run_id"], project, run_format)) for i in finished]
+    records, _ = implementations.list_implementations(root)
+    exports = [(i, _export_of(root, i["run_id"], project, run_format, records)) for i in finished]
     texts = [runformat.encode_export(e) for _, e in exports]
     for (i, _), text in zip(exports, texts, strict=True):
         size = len(text.encode("utf-8"))
@@ -129,9 +148,14 @@ def export_bundle(root: Path, state: dict, *, aggregate: dict | None, out_dir: P
     warnings: list[str] = []
     agg_entry = None
     if aggregate is not None:
-        agg_entry = {"path": str(aggregate["path"].relative_to(root).as_posix()), "run_id": aggregate["run_id"], "export": None}
+        agg_entry = {"path": str(aggregate["path"].relative_to(root).as_posix()), "run_id": aggregate["run_id"], "export": None,
+                     **aggregate_summary(aggregate["document"])}
+        if len(agg_entry["configurations"]) > KB_MAX_CONFIGURATIONS or len(agg_entry["metrics"]) > KB_MAX_METRICS:
+            raise ExpError(f"the aggregate of experiment '{exp_id}' has {len(agg_entry['configurations'])} configurations and {len(agg_entry['metrics'])} metrics, "
+                           f"and acadus-kb keeps at most {KB_MAX_CONFIGURATIONS} and {KB_MAX_METRICS}", code="aggregate-too-large",
+                           configurations=len(agg_entry["configurations"]), metrics=len(agg_entry["metrics"]))
         try:
-            agg_export = _export_of(root, aggregate["run_id"], project, run_format)
+            agg_export = _export_of(root, aggregate["run_id"], project, run_format, records)
             agg_path = directory / f"{aggregate['run_id']}.json"
             runformat.atomic_write(agg_path, runformat.encode_export(agg_export))
             agg_entry["export"] = agg_path.name
@@ -142,7 +166,8 @@ def export_bundle(root: Path, state: dict, *, aggregate: dict | None, out_dir: P
         (directory / name).unlink(missing_ok=True)
 
     tests = state.get("tests") or []
-    argv = kb_command(files, tests, outcome, statement)
+    bundle_file = directory / "bundle.json"
+    argv = kb_command(files, tests, outcome, statement, bundle_file if kb_experiment else None)
     if kb_tests_ref(tests) is None:
         warnings.append("the experiment names no single idea version in 'tests', so the command has the placeholder IDEA@N for --tests")
     if outcome is None or statement is None:
@@ -150,10 +175,15 @@ def export_bundle(root: Path, state: dict, *, aggregate: dict | None, out_dir: P
     manifest = {"format": BUNDLE_FORMAT, "experiment_id": exp_id, "project": project, "producer": state["producer"], "tests": tests,
                 "target": state.get("target"), "commit": state.get("commit"), "run_format": run_format, "runs": runs_listed,
                 "excluded": [{"run_id": i.get("run_id"), "configuration": i["configuration"], "seed": i["seed"], "state": i["state"]} for i in others],
-                "aggregate": agg_entry, "total_bytes": total, "limits": {"max_runs": KB_MAX_RUNS, "max_bytes": KB_MAX_BYTES},
+                "aggregate": agg_entry, "total_bytes": total,
+                "limits": {"max_runs": KB_MAX_RUNS, "max_bytes": KB_MAX_BYTES, "max_configurations": KB_MAX_CONFIGURATIONS,
+                           "max_metrics": KB_MAX_METRICS, "max_manifest_bytes": KB_MAX_MANIFEST_BYTES},
                 "kb_command": shlex.join(argv)}
-    bundle_file = directory / "bundle.json"
-    runformat.atomic_write(bundle_file, json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
+    text = json.dumps(manifest, indent=2, ensure_ascii=False) + "\n"
+    if len(text.encode("utf-8")) > KB_MAX_MANIFEST_BYTES:
+        raise ExpError(f"the bundle manifest is {len(text.encode('utf-8'))} bytes, over the {KB_MAX_MANIFEST_BYTES} acadus-kb reads. "
+                       f"Split the experiment or use fewer parameters", code="manifest-too-large", bytes=len(text.encode("utf-8")), limit=KB_MAX_MANIFEST_BYTES)
+    runformat.atomic_write(bundle_file, text)
     return {"experiment_id": exp_id, "bundle": str(bundle_file), "directory": str(directory), "runs": len(files), "excluded": len(others),
             "total_bytes": total, "run_format": run_format, "aggregate": agg_entry, "files": [str(f) for f in files],
             "command": shlex.join(argv), "argv": argv, "warnings": warnings}

@@ -62,7 +62,7 @@ def test_the_printed_command_records_one_result_citing_every_run(sw, capsys, kb)
     sw.commit_all()
     code, out = run_cli(capsys, "experiment", "run", "sweep")
     assert code == 0 and out["counts"]["finished"] == 8
-    code, exported = run_cli(capsys, "experiment", "export", "sweep", "--outcome", "supports", "--statement", "Depth 3 beat depth 2 in all seeds.")
+    code, exported = run_cli(capsys, "experiment", "export", "sweep", "--outcome", "supports", "--statement", "Depth 3 beat depth 2 in all seeds.", "--omit-experiment")
     assert code == 0 and exported["runs"] == 8
     argv = exported["argv"]
     assert argv[0] == "acadus-kb"
