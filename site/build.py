@@ -30,6 +30,7 @@ PAGES = [
     ("remote", "docs/remote.md", "Remote hosts"),
     ("support", "docs/support.md", "Support matrix"),
     ("experiments", "docs/experiments.md", "Experiments"),
+    ("trackers", "docs/trackers.md", "Trackers"),
     ("cli", "docs/cli.md", "Commands"),
     ("mcp", "docs/mcp.md", "MCP server"),
     ("run-format", "docs/run-format.md", "Run format"),

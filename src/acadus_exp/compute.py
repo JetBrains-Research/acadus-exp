@@ -40,7 +40,12 @@ BUILTIN_KINDS: dict[str, tuple[str, ...]] = {
 }
 
 _TARGET_KEYS = ("host", "scheduler", "env", "workdir", "code", "setup", "env_vars", "data", "shared_path", "shared_acknowledged", "sync", "helper_python")
-_TOP_KEYS = ("targets", "default")
+_TOP_KEYS = ("targets", "default", "trackers")
+# Options of a tracker block per built-in kind. A tracker from a package accepts any key.
+TRACKER_KEYS: dict[str, tuple[str, ...]] = {
+    "mlflow": ("enabled", "tracking_uri", "experiment_name", "artifacts", "timeout", "retries"),
+}
+_SECRET_KEYS = ("token", "password", "username", "secret", "api_key", "key")
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
 _ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _SSH_USER = re.compile(r"[A-Za-z0-9._][A-Za-z0-9._-]*")
@@ -837,6 +842,7 @@ class ComputeConfig:
     targets: dict[str, TargetEntry]
     default: str | None
     problems: list[Problem]  # layer, top-level, and `default` problems
+    trackers: dict[str, dict] = field(default_factory=dict)  # tracker kind to its validated options, `enabled` included
 
     def entry(self, name: str) -> TargetEntry | None:
         """The configured target `name`, else the implicit `local` target for the name `local`, else None."""
@@ -906,7 +912,7 @@ def parse_config(layers: list[Layer], layer_problems: list[Problem] | None = Non
     problems = list(layer_problems or [])
     for key in merged:
         if key not in _TOP_KEYS:
-            problems.append(Problem(f"Unknown top-level key '{key}'{_hint(key, _TOP_KEYS)}; known: targets, default", "error", None, None, key))
+            problems.append(Problem(f"Unknown top-level key '{key}'{_hint(key, _TOP_KEYS)}; known: targets, default, trackers", "error", None, None, key))
     sources = {layer.name: str(layer.path) for layer in layers}
     entries: dict[str, TargetEntry] = {}
     targets_raw = merged.get("targets", {})
@@ -926,7 +932,53 @@ def parse_config(layers: list[Layer], layer_problems: list[Problem] | None = Non
         elif default not in entries:
             known = ", ".join(entries) or "none defined"
             problems.append(Problem(f"'default' names the target '{default}', which is not defined (defined: {known})", "error", None, None, "default"))
-    return ComputeConfig(layers, merged, origins, entries, default, problems)
+    trackers = _parse_trackers(merged.get("trackers"), problems)
+    return ComputeConfig(layers, merged, origins, entries, default, problems, trackers)
+
+
+def _parse_trackers(raw: Any, problems: list[Problem]) -> dict[str, dict]:
+    """The `trackers:` block: a mapping of tracker kind to its options. A block with an error is left out."""
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        problems.append(Problem("'trackers' must be a mapping of tracker names (for example `mlflow`) to their options", "error", None, None, "trackers"))
+        return {}
+    out: dict[str, dict] = {}
+    for name, options in raw.items():
+        name, where = str(name), f"trackers.{name}"
+        if not isinstance(options, dict):
+            problems.append(Problem(f"'{where}' must be a mapping of options", "error", None, name, where))
+            continue
+        bad = False
+
+        def err(field_: str, message: str) -> None:
+            nonlocal bad
+            bad = True
+            problems.append(Problem(f"'{where}.{field_}': {message}" if field_ else f"'{where}': {message}", "error", None, name, f"{where}.{field_}" if field_ else where))
+
+        known = TRACKER_KEYS.get(name)
+        for key, value in options.items():
+            key = str(key)
+            if key.lower() in _SECRET_KEYS or any(s in key.lower() for s in ("password", "token", "secret")):
+                err(key, "credentials never go in the configuration; set them as environment variables (for MLflow: MLFLOW_TRACKING_USERNAME and MLFLOW_TRACKING_PASSWORD, or MLFLOW_TRACKING_TOKEN)")
+            elif known is not None and key not in known:
+                err(key, f"unknown option{_hint(key, known)}; known: {', '.join(known)}")
+        if "enabled" in options and not isinstance(options["enabled"], bool):
+            err("enabled", "must be true or false")
+        for key in ("tracking_uri", "experiment_name"):
+            if key in options and (not isinstance(options[key], str) or not options[key].strip()):
+                err(key, "must be a non-empty string")
+        if "artifacts" in options and not isinstance(options["artifacts"], bool):
+            err("artifacts", "must be true or false")
+        for key in ("timeout", "retries"):
+            if key in options and (not isinstance(options[key], (int, float)) or isinstance(options[key], bool) or options[key] < 0):
+                err(key, "must be a non-negative number")
+        uri = options.get("tracking_uri")
+        if isinstance(uri, str) and re.match(r"^[a-z][a-z0-9+.-]*://[^/@\s]*:[^/@\s]+@", uri):
+            err("tracking_uri", "must not contain a password; set MLFLOW_TRACKING_USERNAME and MLFLOW_TRACKING_PASSWORD (or MLFLOW_TRACKING_TOKEN) in the environment")
+        if not bad:
+            out[name] = {str(k): v for k, v in options.items()}
+    return out
 
 
 def _safe_user() -> str:

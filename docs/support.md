@@ -53,6 +53,34 @@ Other live tests (`tests/test_live.py`) cover what the matrix does not: a Slurm 
 Apptainer with `nv`, a data mapping inside Podman and Docker, a 2x2 sweep as one job array, and
 `status` from a new process after `--detach`.
 
+## Phase 3 acceptance sweep
+
+`tests/test_acceptance.py` (marker `live`) is the "done when" check of the plan's Phase 3. It ran on `werver-test` on 2026-10-31
+with acadus-exp 0.2.0 and acadus-kb 2.0.0 (origin/main at the time, in a throwaway worktree with its own virtual environment; the knowledge
+base was a scratch one made with `acadus-kb init`). One experiment, `lr-sweep`, tests one idea version (`<idea>@1`) with 3 configurations
+(`lr` 0.1, 0.2, 0.3) times 5 seeds on a `slurm` target (partition `cpu`, 1 CPU, 1 GB, 5 minutes) with a `uv` environment and `concurrency: 5`.
+The test checks that:
+
+- all 15 runs are `finished` with the Slurm state `COMPLETED` and validate against `run-record-2.schema.json`, and the sweep was one job array (`--array=0-14%5`);
+- `experiment compare` gives `n` of 5 for each configuration and the expected means, and `experiment aggregate` writes the aggregate and its record;
+- the 15 runs are in a local MLflow file store as one experiment, each with its tags, parameters, and metrics;
+- `experiment export` and the printed `acadus-kb ideation result add` command record one result that cites all 15 runs, with the experiment bundle, and `result show` returns 15 runs and 3 aggregated configurations.
+
+The comparison it printed:
+
+```
+configuration  metric  n  mean     std        min     max     finished  failed  cancelled
+lr=0.1         acc     5  0.67     0.0158114  0.65    0.69    5         0       0
+lr=0.1         loss    5  0.29     0.133114   0.1667  0.5     5         0       0
+lr=0.2         acc     5  0.72     0.0158114  0.7     0.74    5         0       0
+lr=0.2         loss    5  0.21858  0.0756837  0.1429  0.3333  5         0       0
+lr=0.3         acc     5  0.77     0.0158114  0.75    0.79    5         0       0
+lr=0.3         loss    5  0.17692  0.0495754  0.125   0.25    5         0       0
+```
+
+The sweep took about 30 seconds from `experiment run` to the last finalized run. The machine is a single node with 12 CPUs, so the test shows the
+job array, the throttle, and the pipeline end to end and says nothing about queueing on a busy multi-node cluster.
+
 ## Supported but not live-tested
 
 These share code with the live combinations, and the tests named here cover them. No real machine in the
@@ -73,7 +101,7 @@ list above ran them today.
 
 - Windows hosts, local or remote. The host helper and the shell snippets assume a POSIX shell, and nothing was tried there.
 - Schedulers other than `direct` and `slurm` (PBS, LSF, Kubernetes). A third-party package can add one through the `acadus_exp.schedulers` entry point.
-- Tracker adapters (MLflow, Weights & Biases). The protocol exists, and no adapter is built.
+- Tracker adapters other than MLflow (Weights & Biases). A package can add one through the `acadus_exp.trackers` entry point.
 
 ## Run the matrix yourself
 

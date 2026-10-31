@@ -50,6 +50,9 @@ BUILTINS: dict[str, dict[str, str]] = {
         "apptainer": "acadus_exp.environments.apptainer:ApptainerEnvironment",
         "modules": "acadus_exp.environments.modules:ModulesEnvironment",
     },
+    "tracker": {
+        "mlflow": "acadus_exp.trackers.mlflow:MlflowTracker",
+    },
 }
 
 OK = "ok"

@@ -25,8 +25,8 @@ replaces the plugin's `acadus-provenance` helper package.
 
 ## Status
 
-Version 0.1.0 is the first release. Everything the plan lists for the run format, the local pipeline,
-remote hosts, and experiments is built. The trackers (MLflow, Weights & Biases) are planned; the
+Version 0.2.0 adds the first tracker adapter, MLflow, to the 0.1.0 feature set. Everything the plan lists for the run format, the local pipeline,
+remote hosts, experiments, and the MLflow tracker is built. The Weights & Biases adapter is planned; the
 [architecture](docs/architecture.md) page lists what is not built.
 
 - Run format: run record v2, the fingerprint rules, the `acadus-run/2` export, JSON Schemas, a
@@ -34,7 +34,7 @@ remote hosts, and experiments is built. The trackers (MLflow, Weights & Biases) 
   conforms to. See [Run format](docs/run-format.md).
 - Commands: `doctor`, `emit-manifest`, `export`, `manifest check | migrate`, `targets list | show | check`,
   `run`, `status`, `logs`, `cancel`, `runs`, `experiment run | status | cancel | list | compare | aggregate | export`,
-  `serve mcp`, and `agent install | uninstall`. See [Commands](docs/cli.md).
+  `track push | status | import`, `serve mcp`, and `agent install | uninstall`. See [Commands](docs/cli.md).
 - Targets: hosts `local` and `ssh`; schedulers `direct` and `slurm`; environments `bare`, `venv`, `uv`,
   `conda`, `modules`, `docker`, `podman`, and `apptainer`. A target named `local` exists without
   configuration. The [support matrix](docs/support.md) lists the combinations that were run against real machines.
@@ -49,6 +49,9 @@ remote hosts, and experiments is built. The trackers (MLflow, Weights & Biases) 
   limits, resume at the same commit, a comparison per configuration, an aggregate artifact with its own run
   record, and an export bundle with the exact `acadus-kb ideation result add` command. See
   [Experiments](docs/experiments.md).
+- Trackers: an optional MLflow mirror (`pip install 'acadus-exp[mlflow]'`). A finished run becomes one MLflow run
+  with provenance tags, parameters, and numeric values; a failure to reach MLflow is a warning, and `track push`
+  retries it. See [Trackers](docs/trackers.md).
 - Manifest versions 1 and 2, the three compute configuration layers, the extension interfaces with the
   registry, and the `python` and `command` runners.
 - The MCP server `acadus-exp serve mcp` with the matching tools, and `acadus-exp agent install claude|codex`.

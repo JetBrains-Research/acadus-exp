@@ -88,3 +88,16 @@ jobs:
       - run: .venv/bin/pytest -n0 -m ssh -v
         env:
           ACADUS_EXP_SSH_ALIAS: acadus-test-sshd
+  mlflow:
+    # The mlflow extra (mlflow-skinny, a few MB) against a local file store; the other jobs skip these tests.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - run: uv pip install -e ".[dev,mlflow]"
+      - run: .venv/bin/pytest -n auto -m mlflow tests/test_mlflow.py tests/test_tracking.py

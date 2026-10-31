@@ -47,7 +47,7 @@ targets:
 default: laptop
 ```
 
-Top-level keys are `targets` and `default` (a target name). A target is a host, a scheduler,
+Top-level keys are `targets`, `default` (a target name), and `trackers` ([Trackers](trackers.md)). A target is a host, a scheduler,
 an environment (`env`), and settings. The three nest: the scheduler starts the environment,
 which runs the producer.
 
@@ -194,6 +194,18 @@ when the target is resolved, for the machine that will use them:
 An implementation that uses a path setting on a remote host must therefore pass it to the
 remote shell in a form that allows variable expansion.
 
+## Trackers
+
+```yaml
+trackers:
+  mlflow: {tracking_uri: https://mlflow.example.org, experiment_name: lr-study, artifacts: false, enabled: true}
+```
+
+The `trackers` block names the experiment trackers that finished runs are mirrored to. It merges across the layers like the rest of the
+file. The options of `mlflow` are `tracking_uri`, `experiment_name`, `artifacts`, `enabled`, `timeout`, and `retries`; [Trackers](trackers.md)
+describes them. Credentials never go in the file: a `token`, `password`, or similar key, or a password inside `tracking_uri`, is an error and the
+tracker is left out. A kind that a package adds accepts any option.
+
 ## Validation
 
 Every target is checked when the configuration loads. A problem has a severity, the file,
@@ -205,7 +217,7 @@ environment kinds, a missing `image`, `path`, `load`, or alias, malformed mounts
 sizes, and ports, a relative `workdir` or cache or conda prefix on an ssh host, a missing
 `workdir` on an ssh host, `code: shared` on an ssh host without `shared_path` or
 `shared_acknowledged`, `shared_path` without `code: shared`, `data` keys that are not
-project-relative, a malformed `sync` or `helper_python`, `env_vars` given values, `modules` nested in `modules`, a container kind
+project-relative, a malformed `sync` or `helper_python`, `env_vars` given values, a `trackers` option that is unknown, mistyped, or a credential, `modules` nested in `modules`, a container kind
 inside `modules`, `mem` together with `mem_per_cpu`, and a line break in a Slurm `extra` entry.
 
 Warnings: `slurm` on a local host, `docker` or `podman` under `slurm`, `modules` on a local

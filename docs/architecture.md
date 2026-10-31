@@ -16,7 +16,7 @@ nest: the scheduler starts the environment, which runs the producer.
 | Host | `local`, `ssh` | `acadus_exp.hosts` | built |
 | Scheduler | `direct`, `slurm` | `acadus_exp.schedulers` | both built |
 | Environment | `bare`, `venv`, `uv`, `conda`, `modules`, `docker`, `podman`, `apptainer` | `acadus_exp.environments` | all built |
-| Tracker | MLflow, W&B (optional) | `acadus_exp.trackers` | protocol built, implementations planned |
+| Tracker | MLflow, W&B (optional) | `acadus_exp.trackers` | `mlflow` built; W&B planned |
 
 - A **runner** turns a producer into a command.
 - A **host** is where commands run and files go: `run`, `put`, `get`, `exists`.
@@ -26,7 +26,7 @@ nest: the scheduler starts the environment, which runs the producer.
   an `sbatch` script.
 - An **environment** wraps the command and reports its identity (image digest,
   lockfile hash, interpreter version).
-- A **tracker** mirrors parameters and metrics to an experiment tracker.
+- A **tracker** mirrors parameters and metrics to an experiment tracker. `mlflow` is built, see [Trackers](trackers.md).
 
 The five interfaces are typing Protocols in `acadus_exp.interfaces`, each with an
 `api_version` (currently 1) and docstrings that fix argument and return types, error
@@ -72,12 +72,13 @@ Acadus plugin and acadus-kb read.
 
 | Part | Status |
 |---|---|
-| Command line: `doctor`, `emit-manifest`, `export`, `manifest check`, `manifest migrate`, `targets list`, `targets show`, `targets check`, `run`, `status`, `logs`, `cancel`, `runs` (with `--active`), `serve mcp`, `agent install` | built |
+| Command line: `doctor`, `emit-manifest`, `export`, `manifest check`, `manifest migrate`, `targets list`, `targets show`, `targets check`, `run`, `status`, `logs`, `cancel`, `runs` (with `--active`), `serve mcp`, `agent install`, `track push`, `track status`, `track import` | built |
 | Artifact helper `acadus_exp.artifact`, and the `acadus` import shim | built |
 | Host helper `acadus_exp/helper/acadus_helper.py` (Python 3.8 or later, standard library only) | built |
 | Experiments: sweeps over parameters and seeds on one target, concurrency and budget, aggregation, export to acadus-kb ([Experiments](experiments.md)) | built, with job arrays on Slurm |
 | MCP server `acadus-exp serve mcp` and `agent install` | built |
-| Tracker adapters (MLflow, Weights & Biases) | planned |
+| Tracker adapter MLflow ([Trackers](trackers.md)) | built |
+| Tracker adapter Weights & Biases | planned |
 
 ## Status against the plan, Phases 0 to 3
 
@@ -85,10 +86,10 @@ Everything in the acadus-exp parts of Phases 0 to 3 is built, with these excepti
 
 | Planned | State |
 |---|---|
-| Tracker adapters (MLflow, Weights & Biases) as optional extras (Phase 3) | Not built. The `Tracker` protocol and the `acadus_exp.trackers` entry point group exist; no adapter ships |
+| Tracker adapter for Weights & Biases (Phase 3) | Not built. The MLflow adapter ships as the extra `mlflow`; a W&B adapter would register under `acadus_exp.trackers` the same way |
 | Plugin work of each phase (runner setting, Runs tab, target picker, Experiments view) | Not part of this repository |
 | acadus-kb accepting `acadus-run/2` (Phase 0) | Not part of this repository; the export is tested against a scratch acadus-kb when one is installed |
-| "Done when" checks on a GPU machine and a cluster (Phase 2, Phase 3) | Run on the owner's testbed, a single-node Slurm machine with a GPU, and not on a multi-node cluster. A sweep as a job array ran as 2 configurations with 2 seeds, not 3 with 5. See the [support matrix](support.md) |
+| "Done when" checks on a GPU machine and a cluster (Phase 2, Phase 3) | Run on the owner's testbed, a single-node Slurm machine with a GPU, and not on a multi-node cluster. The Phase 3 sweep (3 configurations with 5 seeds, one idea version, one Slurm job array with a `uv` environment, compared, mirrored to MLflow, and recorded as one result citing 15 runs in a scratch acadus-kb) ran on that testbed; see the [support matrix](support.md#phase-3-acceptance-sweep) |
 | Phase 1's Regenerate on a `uv` target and a Docker target | Plugin work; the `uv` and `docker` targets themselves are tested here |
 
 ## Layout of the code
@@ -109,6 +110,7 @@ Everything in the acadus-exp parts of Phases 0 to 3 is built, with these excepti
 | `acadus_exp.interfaces` | The Runner, Host, Scheduler, Environment, and Tracker protocols and their value types |
 | `acadus_exp.registry` | Discovery of built-in and entry point implementations |
 | `acadus_exp.runners` | The `python` and `command` runners |
+| `acadus_exp.tracking`, `acadus_exp.trackers` | The mirror to trackers (notes, `track` commands) and the adapters, `mlflow` among them |
 | `acadus_exp.runs` | The run pipeline: start, track, finalize, cancel, logs |
 | `acadus_exp.runstore` | Records, job files, and producer locks under `.acadus/` |
 | `acadus_exp.experiment` | The experiment file: reading, problems, expansion into configurations and planned runs |

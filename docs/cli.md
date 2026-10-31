@@ -29,6 +29,7 @@ rejects (an unknown command, a flag that wants a number) prints argparse's usage
 | `cancel RUN` | Stops a run in progress |
 | `runs` | Lists the run records |
 | `experiment run\|status\|cancel\|list\|compare\|aggregate\|export` | Runs and reads an experiment, a sweep of one producer over parameters and seeds ([Experiments](experiments.md)) |
+| `track push\|status\|import` | Mirrors runs to an experiment tracker and lists a tracker's runs ([Trackers](trackers.md)) |
 | `serve mcp` | Serves the run commands to an MCP client over stdio ([MCP server](mcp.md)) |
 | `agent install\|uninstall claude\|codex` | Registers or removes the MCP server in Claude Code or Codex |
 
@@ -315,6 +316,41 @@ resume, the budget, concurrent runs, the aggregate, and the export. The JSON of 
 `experiment-busy`, `experiment-incomplete`, `invalid-arguments` (an unknown `--outcome` or `--run-format`), `driver-timeout` (a detached driver did not report in time), `unknown-metric`, `nothing-to-aggregate`, `nothing-to-export`,
 `too-many-runs`, `bundle-too-large`, `driver-failed`, and the codes of `run` (`unknown-target`,
 `invalid-target`, and so on).
+
+## track push
+
+```sh
+acadus-exp track push [RUN | --experiment ID | --all] [--tracker NAME] [--force]
+```
+
+Mirrors finished runs to the trackers configured under `trackers:` ([Trackers](trackers.md)). Name exactly one of a run id,
+`--experiment ID`, or `--all`. A named run is always mirrored. `--experiment` and `--all` mirror the runs that never reached a tracker
+or whose note holds an error; `--force` mirrors every selected run again. `--tracker NAME` limits the push to one tracker.
+
+JSON line: `selected`, `pushed`, `failed`, `skipped`, `runs` (each with `run_id` and `trackers`, a map of tracker kind to `ok` and `external_id` or `error`),
+`warnings`, and `status` `success`, or `failure` with a `reason` while a run could not be mirrored. Failures have a `code`: `no-tracker` (none is
+enabled, or `--tracker` names one that is not configured), `invalid-arguments` (not exactly one selection), `run-not-found`, and
+`experiment-not-found` (no finished run belongs to the experiment).
+
+## track status
+
+```sh
+acadus-exp track status
+```
+
+Prints the configured trackers. JSON line: `trackers` (each with `kind`, `enabled`, `tracking_uri` without credentials, `experiment_name`, `artifacts`,
+`available`, `version`, `problem` when the adapter cannot load, `mirrored_runs`, `runs_with_errors`, and `last_mirror` with `ok`, `run_id`, `at`, and `message`),
+`problems` (those of the `trackers` block), and `retry`, the command that retries the failed runs.
+
+## track import
+
+```sh
+acadus-exp track import --experiment NAME [--tracker NAME] [--limit N]
+```
+
+Lists the runs of a tracker's experiment, newest first, and creates no run records ([why](trackers.md#listing-runs-from-a-tracker)).
+JSON line: `tracker`, `experiment`, `count`, `runs` (each with `external_id`, `name`, `state`, `start_time`, `params`, `metrics`, `tags`, `acadus_run_id`), and `note`.
+A tracker that cannot be reached, a missing experiment, and a missing adapter fail with `code: tracker-failed`, and `no-tracker` when none is enabled.
 
 ## serve mcp
 

@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.2.0 (2026-10-31)
+
+### MLflow tracker
+
+- The first tracker adapter, `mlflow` (`acadus_exp.trackers.mlflow`), as the optional extra `acadus-exp[mlflow]` (`mlflow-skinny`), registered under `acadus_exp.trackers`. A run that ends in `finished`, `failed`, or `cancelled` is mirrored when it is finalized: one MLflow run per acadus-exp run, found again by the tag `acadus.run_id`, with the tags `acadus.run_id`, `acadus.producer`, `acadus.state`, `acadus.dirty`, `acadus.experiment_id`, `acadus.commit`, `acadus.target`, `acadus.environment`, and `acadus.tests` (the idea versions tested), the resolved parameters and the seed, every value artifact that parses as a finite number as a metric, and with `artifacts: true` the figure files. An acadus-exp experiment maps to an MLflow experiment named after it (the producer id for a run outside an experiment; `experiment_name` overrides). Mirroring again updates the same MLflow run and adds no point to a metric whose value is unchanged.
+- Configuration: a top-level `trackers:` block in the `compute.yaml` layers (`mlflow: {tracking_uri, experiment_name, artifacts, enabled, timeout, retries}`). `tracking_uri` falls back to `MLFLOW_TRACKING_URI`. Credentials only come from the environment; a credential key or a password in the location is a configuration error, and warnings, notes, and tags are scrubbed of locations' user information and of environment values that look like secrets.
+- A failure to reach MLflow never fails a run: it is a `warning: tracker mlflow: ...` line (and in the JSON `warnings`), and a `tracker_errors` entry in the run's note at `.acadus/jobs/trackers/<run id>.json` (the job file ends when a run is finalized, so the note sits next to it in the git-ignored `jobs/` folder). After one unreachable answer the same process skips that tracker. MLflow's own retry (minutes by default) is cut to `timeout` and `retries`.
+- Commands: `track push [RUN | --experiment ID | --all] [--tracker NAME] [--force]` retries, `track status` shows the configured trackers and the last mirror result, and `track import --experiment NAME` lists a tracker experiment's runs as JSON. Import creates no run records, because a record is provenance of a run acadus-exp observed ([Trackers](docs/trackers.md#listing-runs-from-a-tracker)). Failure codes `no-tracker` and `tracker-failed`.
+- `RunInfo` gained the optional fields `tags`, `started_at`, and `ended_at`; the `Tracker` protocol documents the optional `log_artifact`, `list_runs`, and `describe`. `sweep.capture_values` reads a record's own value artifacts when no producer is given.
+- Tests: `tests/test_tracking.py` (configuration, push, status, the unreachable rules, with a fake tracker), `tests/test_mlflow.py` (marker `mlflow`, a local file store, skipped without the extra), and a CI job `mlflow` that installs the extra.
+
+### Phase 3 acceptance
+
+- `tests/test_acceptance.py` (marker `live`): an experiment of 3 configurations with 5 seeds, testing one idea version, runs on `werver-test` as one Slurm job array (`--array=0-14%5`) in a `uv` environment, is compared and aggregated, mirrored to a local MLflow file store, exported, and recorded as one result that cites 15 runs in a scratch acadus-kb. `docs/support.md` and `docs/architecture.md` state the result.
+
 ## 0.1.0 (2026-10-31)
 
 First release.

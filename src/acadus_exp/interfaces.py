@@ -225,6 +225,9 @@ class RunInfo:
     target: str | None = None
     params: Mapping[str, Any] = field(default_factory=dict)
     experiment: str | None = None
+    tags: Mapping[str, str] = field(default_factory=dict)  # provenance to attach to the tracker's run (`acadus.run_id`, `acadus.commit`, ...)
+    started_at: str | None = None  # ISO 8601 times of the run, for a tracker that stores them
+    ended_at: str | None = None
 
 
 @dataclass(frozen=True)
@@ -380,6 +383,16 @@ class Tracker(Protocol):
 
     A tracker failure never fails a run: the caller catches `AcadusExpPluginError`, records a
     warning, and goes on. Every method is safe to call twice.
+
+    Optional extras that the built-in `mlflow` tracker offers and the caller uses when present:
+    `log_artifact(external_id, path, *, artifact_path=None)` (upload a file; idempotent by name),
+    `list_runs(experiment, limit=100) -> list[dict]` (the runs of a tracker experiment, newest first,
+    each with `external_id`, `name`, `state`, `params`, `metrics`, `tags`, `start_time`), and
+    `describe() -> dict` (version and sanitized location, for `track status`). `RunInfo.experiment` is the
+    name of the acadus-exp experiment and `RunInfo.tags` the provenance to attach; the tracker's own
+    `experiment_name` option overrides how the tracker experiment is named. The caller calls `start`,
+    `log_params`, `log_metrics`, the optional uploads, and `finish` in this order, so a run is closed
+    only after everything else reached the tracker. A tracker never receives a secret.
     """
 
     kind: ClassVar[str]

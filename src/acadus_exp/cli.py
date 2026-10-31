@@ -362,6 +362,8 @@ def cmd_run(args) -> dict:
             rec = result.record
         final: list[str] = []
         rec = runs.reconcile(root, rec.run_id, reg, final) or rec
+        from . import tracking
+        final += [w for w in tracking.warnings_of(root, rec.run_id) if w not in final]  # a mirror that ran while the run was awaited
         warnings += final
     out = {"status": "success" if rec.state == "finished" else "failure", **runs.summary(rec, root)}
     if rec.state != "finished":
@@ -558,6 +560,37 @@ def cmd_experiment_export(args) -> dict:
     return experiment_cmds.cmd_export(args)
 
 
+def cmd_track_push(args) -> dict:
+    from . import tracking
+    root, reg = _context(args)
+    res = tracking.push(root, reg, run=args.run, experiment=args.experiment, all_=args.all, tracker=args.tracker, force=args.force, progress=say)
+    for w in res["warnings"]:
+        say(f"warning: {w}")
+    return res
+
+
+def cmd_track_status(args) -> dict:
+    from . import tracking
+    root, reg = _context(args)
+    res = tracking.status(root, reg)
+    for t in res["trackers"]:
+        last = t["last_mirror"]
+        say(f"{t['kind']:<8} {'enabled' if t['enabled'] else 'disabled':<9} {t['tracking_uri'] or 'no tracking_uri'}  mirrored {t['mirrored_runs']}, with errors {t['runs_with_errors']}"
+            + (f", last {'ok' if last['ok'] else 'failed'} ({last['run_id']})" if last else ""))
+    if not res["trackers"]:
+        say("no tracker is configured (see docs/trackers.md)")
+    return res
+
+
+def cmd_track_import(args) -> dict:
+    from . import tracking
+    root, reg = _context(args)
+    res = tracking.import_runs(root, reg, experiment=args.experiment, tracker=args.tracker, limit=args.limit)
+    for r in res["runs"]:
+        say(f"{r['external_id']}  {r['state']:<9} {r['name']}")
+    return res
+
+
 def cmd_serve(args) -> dict:
     root = _require_project(args)
     try:
@@ -621,6 +654,23 @@ def build_parser() -> argparse.ArgumentParser:
     tc = tsub.add_parser("check", parents=[common], help="check a target against this machine (interpreter, uv, virtual environment, working directory)")
     tc.add_argument("name", nargs="?", help="the target (default: the configured default, else the implicit local one)")
     tc.set_defaults(func=cmd_targets_check)
+
+    tr = sub.add_parser("track", help="mirror runs to an experiment tracker and list a tracker's runs")
+    trsub = tr.add_subparsers(dest="track_command", required=True)
+    tp = trsub.add_parser("push", parents=[common], help="mirror runs to the configured trackers again (the ones that failed, or never went)")
+    tp.add_argument("run", nargs="?", help="a run id (always mirrored)")
+    tp.add_argument("--experiment", metavar="ID", help="every run of this experiment that was not mirrored or failed to be")
+    tp.add_argument("--all", action="store_true", help="every run that was not mirrored or failed to be")
+    tp.add_argument("--tracker", metavar="NAME", help="only this tracker (default: every enabled one)")
+    tp.add_argument("--force", action="store_true", help="mirror the selected runs again even when they were mirrored")
+    tp.set_defaults(func=cmd_track_push)
+    ts_ = trsub.add_parser("status", parents=[common], help="the configured trackers, how many runs reached each, and the last mirror result")
+    ts_.set_defaults(func=cmd_track_status)
+    ti = trsub.add_parser("import", parents=[common], help="list a tracker experiment's runs as JSON, for comparison (creates no records)")
+    ti.add_argument("--experiment", metavar="NAME", required=True, help="the experiment's name in the tracker")
+    ti.add_argument("--tracker", metavar="NAME", help="the tracker (default: the first enabled one)")
+    ti.add_argument("--limit", type=int, default=100, metavar="N", help="at most this many runs, newest first (default 100)")
+    ti.set_defaults(func=cmd_track_import)
 
     r = sub.add_parser("run", parents=[common], help="run a producer on a target and record the run")
     r.add_argument("producer", help="the producer's id in the manifest")

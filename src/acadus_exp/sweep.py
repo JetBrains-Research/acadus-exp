@@ -194,13 +194,14 @@ def value_artifacts(producer: Producer) -> list:
     return [a for a in producer.artifacts if a.kind == "value"]
 
 
-def capture_values(root: Path, rec: runformat.RunRecord, producer: Producer) -> dict[str, float]:
+def capture_values(root: Path, rec: runformat.RunRecord, producer: Producer | None = None) -> dict[str, float]:
     """The numbers of the producer's value artifacts for a finished run, read from the project folder.
 
     A value counts only when its file still hashes as the record says (`outputs_hash`): the file may
-    have been rewritten by a later run. A value that is not a finite number is left out."""
+    have been rewritten by a later run. A value that is not a finite number is left out. Without a
+    `producer` the value artifacts are those the record declares."""
     out: dict[str, float] = {}
-    for art in value_artifacts(producer):
+    for art in (value_artifacts(producer) if producer is not None else [a for a in rec.artifacts if a.kind == "value"]):
         expected = rec.outputs_hash.get(art.id)
         full = root / art.path
         if not expected or not full.is_file():

@@ -662,7 +662,10 @@ def reconcile(root: Path, run_id: str, reg, warnings: list[str] | None = None) -
                 runstore.save_run(root, rec)
             runstore.release_lock(root, job["producer_id"], run_id)
             return rec
-        return _finalize(root, rec, job, backend, st, data, warnings)
+        final = _finalize(root, rec, job, backend, st, data, warnings)
+    from . import tracking  # imported here: tracking reads sweep, which reads this module
+    tracking.mirror_finalized(root, final, reg, warnings)  # outside the lock: it may wait for a tracker's server
+    return final
 
 
 def _finalize(root: Path, rec: runformat.RunRecord, job: dict, backend: Backend, st, data: dict | None,
