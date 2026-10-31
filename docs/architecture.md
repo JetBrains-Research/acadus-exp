@@ -12,11 +12,11 @@ nest: the scheduler starts the environment, which runs the producer.
 
 | Layer | Options | Entry point group | Status |
 |---|---|---|---|
-| Runner | `python`, `command` | `acadus_exp.runners` | planned |
-| Host | `local`, `ssh` | `acadus_exp.hosts` | planned |
-| Scheduler | `direct`, `slurm` | `acadus_exp.schedulers` | planned |
-| Environment | `bare`, `venv`, `uv`, `conda`, `modules`, `docker`, `podman`, `apptainer` | `acadus_exp.environments` | planned |
-| Tracker | MLflow, W&B (optional) | `acadus_exp.trackers` | planned |
+| Runner | `python`, `command` | `acadus_exp.runners` | built |
+| Host | `local`, `ssh` | `acadus_exp.hosts` | protocol built, implementations planned |
+| Scheduler | `direct`, `slurm` | `acadus_exp.schedulers` | protocol built, implementations planned |
+| Environment | `bare`, `venv`, `uv`, `conda`, `modules`, `docker`, `podman`, `apptainer` | `acadus_exp.environments` | protocol built, implementations planned |
+| Tracker | MLflow, W&B (optional) | `acadus_exp.trackers` | protocol built, implementations planned |
 
 - A **runner** turns a producer into a command.
 - A **host** is where commands run and files go: `run`, `put`, `get`, `exists`.
@@ -28,13 +28,24 @@ nest: the scheduler starts the environment, which runs the producer.
   lockfile hash, interpreter version).
 - A **tracker** mirrors parameters and metrics to an experiment tracker.
 
-Each group is declared as a commented placeholder in `pyproject.toml` and holds
-no entry points yet. Nothing needs root on a host, and acadus-exp is never
-installed on one.
+The five interfaces are typing Protocols in `acadus_exp.interfaces`, each with an
+`api_version` (currently 1) and docstrings that fix argument and return types, error
+behaviour, cancellation, and idempotency. `acadus_exp.registry` finds the built-in
+implementations and the entry points of the five groups, and loads one only when its
+`api_version` matches and it has the interface's operations. An implementation that fails to
+import, declares another version, or lacks an operation is recorded with its reason and left
+out, and `doctor` reports it. The `python` and `command` runners are built in and registered
+in `pyproject.toml`; the other groups hold no entry points yet. Nothing needs root on a host,
+and acadus-exp is never installed on one.
 
 Targets are configured in layers, later ones overriding earlier ones key by
 key: `~/.config/acadus/compute.yaml`, `.acadus/compute.yaml` (in git), and
-`.acadus/compute.local.yaml` (git-ignored). **Planned.**
+`.acadus/compute.local.yaml` (git-ignored). **Built:** the layers, the merge, the target
+model, and its static validation ([Compute configuration](configuration.md)). Checking a
+target against a real host is **planned**.
+
+The manifest has two versions. **Built:** the reader for both, parameter resolution, and
+`manifest migrate` ([The manifest](manifest.md)). The plugin reads version 1 only.
 
 ## The run record
 
@@ -57,10 +68,10 @@ Acadus plugin and acadus-kb read.
 
 | Part | Status |
 |---|---|
-| Command line: `doctor`, `emit-manifest`, `export` | built |
+| Command line: `doctor`, `emit-manifest`, `export`, `manifest check`, `manifest migrate`, `targets list`, `targets show` | built |
 | Artifact helper `acadus_exp.artifact`, and the `acadus` import shim | built |
-| Command line: `run`, `status`, `logs`, `cancel`, `runs`, `targets` | planned |
 | Host helper `acadus_exp/helper/acadus_helper.py` (Python 3.8 or later, standard library only) | built |
+| Command line: `run`, `status`, `logs`, `cancel`, `runs`, `targets check` | planned |
 | Experiments: sweeps over parameters and seeds, aggregation, export | planned |
 | MCP server (the `mcp` extra installs the SDK; there is no server yet) | planned |
 
@@ -76,4 +87,10 @@ Acadus plugin and acadus-kb read.
 | `acadus_exp.fingerprint` | The inputs hash, output hashes, canonical JSON, environment identity, the patch hash |
 | `acadus_exp.schema` | The JSON Schemas of the record and the export |
 | `acadus_exp.helper` | The host helper, one file for a remote host |
+| `acadus_exp.manifest` | The manifest reader for versions 1 and 2, migration, and parameter resolution |
+| `acadus_exp.compute` | The configuration layers, the merge, the target model, and its validation |
+| `acadus_exp.interfaces` | The Runner, Host, Scheduler, Environment, and Tracker protocols and their value types |
+| `acadus_exp.registry` | Discovery of built-in and entry point implementations |
+| `acadus_exp.runners` | The `python` and `command` runners |
+| `acadus_exp.problems` | The located problem record shared by the checks |
 | `acadus` | The deprecated import shim |

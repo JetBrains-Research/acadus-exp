@@ -1,0 +1,382 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Acadus manifest, version 2",
+  "description": "Provenance manifest for an Acadus research project, version 2. A superset of version 1.",
+  "type": "object",
+  "required": [
+    "version",
+    "producers"
+  ],
+  "properties": {
+    "version": {
+      "type": "integer",
+      "enum": [
+        2
+      ],
+      "description": "Manifest format version. Must be 2."
+    },
+    "project": {
+      "type": "string",
+      "description": "The project's name in acadus-kb run exports (letters, digits, and . _ : + -). Optional; the project folder's name is used without it."
+    },
+    "producers": {
+      "type": "array",
+      "description": "Scripts that produce artifacts.",
+      "items": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "anyOf": [
+          {
+            "required": [
+              "artifacts"
+            ]
+          },
+          {
+            "required": [
+              "values"
+            ]
+          }
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Unique producer identifier (alphanumeric and underscores).",
+            "pattern": "^[A-Za-z0-9_]+$"
+          },
+          "script": {
+            "type": "string",
+            "description": "Project-relative path to the Python script. Shorthand for run: {kind: python, script: ...}; do not combine with 'run'."
+          },
+          "interpreter": {
+            "type": "string",
+            "description": "Python interpreter, or 'project'. Only with 'script'; with 'run' it goes inside the run block.",
+            "default": "project"
+          },
+          "inputs": {
+            "type": "array",
+            "description": "Project-relative file paths or glob patterns that this script reads.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "args": {
+            "type": "array",
+            "description": "Arguments for the script. Only with 'script'; with 'run' they go inside the run block.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "env": {
+            "type": "object",
+            "description": "Environment variables set for this run.",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "cwd": {
+            "type": "string",
+            "description": "Working directory (project-relative). Defaults to project root."
+          },
+          "tests": {
+            "type": "array",
+            "description": "Idea versions in an acadus-kb knowledge base that this producer's runs test.",
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "required": [
+                "idea",
+                "version"
+              ],
+              "properties": {
+                "idea": {
+                  "type": "string",
+                  "pattern": "^idea-[a-z0-9-]+-[a-z2-7]{6}$",
+                  "description": "The idea's id in the knowledge base."
+                },
+                "version": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "The version of the idea that is tested."
+                },
+                "kb": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "pattern": "^kb-[0-9a-hjkmnp-tv-z]{26}$",
+                  "description": "The knowledge base's id, as `acadus-kb id` prints it. Optional."
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "artifacts": {
+            "type": "array",
+            "description": "Artifacts produced by this script.",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "kind",
+                    "path"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_]+$"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "figure",
+                        "value"
+                      ]
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "selector": {
+                      "type": "string",
+                      "description": "JSONPath ($.key) or CSV selector (csv:col=X,row=Y)"
+                    },
+                    "format": {
+                      "type": "string",
+                      "description": "Format spec: .2% or .3f, or a printf pattern such as %.4f"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "kind",
+                    "path",
+                    "entries"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "values"
+                      ]
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "prefix": {
+                      "type": "string",
+                      "description": "Optional artifact id prefix."
+                    },
+                    "entries": {
+                      "type": "object",
+                      "description": "Map of artifact id suffix \u2192 {selector, format}",
+                      "additionalProperties": {
+                        "type": "object",
+                        "properties": {
+                          "selector": {
+                            "type": "string"
+                          },
+                          "format": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "values": {
+            "type": "object",
+            "description": "Shorthand for several value artifacts read from one output file.",
+            "required": [
+              "path",
+              "artifacts"
+            ],
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "Project-relative path of the JSON or CSV output."
+              },
+              "artifacts": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "selector"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_]+$"
+                    },
+                    "selector": {
+                      "type": "string",
+                      "description": "JSONPath ($.key) or CSV selector (csv:col=X,row=Y)"
+                    },
+                    "format": {
+                      "type": "string",
+                      "description": "Format spec: .2% or .3f, or a printf pattern such as %.4f"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            },
+            "additionalProperties": false
+          },
+          "run": {
+            "description": "How the producer runs. Do not combine with 'script'.",
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "kind",
+                  "script"
+                ],
+                "properties": {
+                  "kind": {
+                    "const": "python"
+                  },
+                  "script": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "interpreter": {
+                    "type": "string",
+                    "minLength": 1,
+                    "default": "project"
+                  },
+                  "args": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "const": "command"
+                  },
+                  "argv": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "shell": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Run with bash -c."
+                  }
+                },
+                "oneOf": [
+                  {
+                    "required": [
+                      "argv"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "shell"
+                    ]
+                  }
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "params": {
+            "type": "object",
+            "description": "Declared parameters. A bare value is the default.",
+            "propertyNames": {
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+            },
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "default": {},
+                    "type": {
+                      "enum": [
+                        "int",
+                        "float",
+                        "str",
+                        "bool"
+                      ]
+                    },
+                    "choices": {
+                      "type": "array",
+                      "minItems": 1
+                    },
+                    "description": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                {
+                  "type": [
+                    "string",
+                    "number",
+                    "boolean",
+                    "null"
+                  ]
+                }
+              ]
+            }
+          },
+          "target": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Default target (a name from compute.yaml) for this producer."
+          },
+          "params_style": {
+            "enum": [
+              "args",
+              "env",
+              "both"
+            ],
+            "default": "both",
+            "description": "How parameters reach the command."
+          }
+        },
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "oneOf": [
+              {
+                "required": [
+                  "script"
+                ]
+              },
+              {
+                "required": [
+                  "run"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "additionalProperties": false,
+  "$id": "https://github.com/JetBrains-Research/acadus-exp/schema/manifest-2.schema.json"
+}

@@ -15,6 +15,10 @@ A failure prints `{"status": "failure", "reason": "..."}`.
 | `doctor` | Reports the Python and package versions, the project, and the tools on `PATH` |
 | `emit-manifest [PROJECT_ROOT]` | Merges the run records in `.acadus/runs/` into `.acadus/manifest.yaml` |
 | `export RUN` | Writes the `acadus-run/2` export of a finished run into `.acadus/exports/` |
+| `manifest check` | Prints the manifest's problems as JSON |
+| `manifest migrate [--dry-run]` | Rewrites a version 1 manifest as version 2 |
+| `targets list` | Lists the merged targets with the layer of each key and their problems |
+| `targets show [NAME]` | Prints one resolved target |
 
 More commands arrive with the pieces in [Architecture](architecture.md).
 
@@ -40,6 +44,13 @@ The JSON line:
 
 `project` is null when no `.acadus/` folder is found. `tools` has one entry for
 each tool named above.
+
+The line also holds `registry` (each built-in and third-party runner, host,
+scheduler, environment, and tracker with its `status`: `ok`, `incompatible`,
+`broken`, or `shadowed`, and the reason), `api_version`, `manifest` (path, version, and
+producer count), `config` (the three layers and whether each exists), and `problems`
+with the counts `errors` and `warnings`. A broken plugin, a manifest problem, or a
+configuration problem is listed there and does not fail the command.
 
 ## emit-manifest
 
@@ -83,3 +94,49 @@ A run that cannot be exported is a failure with the reason and a stable `code`,
 for example `{"status": "failure", "reason": "...", "code": "path-absolute"}`.
 The codes are in the [Run format](run-format.md#refusals) page, plus
 `run-not-found` and `invalid-name` for the argument.
+## manifest check
+
+```sh
+acadus-exp manifest check
+```
+
+Reads `.acadus/manifest.yaml` (versions 1 and 2) and prints its problems. Each problem has
+`severity`, `message`, `source`, and, where they apply, `scope` (the producer id) and `field`.
+The JSON line has `manifest`, `version`, `producers` (the ids that loaded), `problems`,
+`errors`, and `warnings`. The status is `failure`, and the exit code 1, when there is an
+error; warnings alone give `success`. See [The manifest](manifest.md).
+
+## manifest migrate
+
+```sh
+acadus-exp manifest migrate [--dry-run]
+```
+
+Changes `version: 1` to `version: 2` and leaves the rest of the file as it was. `--dry-run`
+prints the diff in the JSON line (`diff`, `would_change`) and writes nothing. A manifest that
+is already version 2 gives `no-op`. The write replaces the file atomically. The plugin does not
+read version 2 yet.
+
+## targets list
+
+```sh
+acadus-exp targets list
+```
+
+Merges the three layers and prints, for each target: `name`, `valid`, `default`, `summary`
+(host, scheduler, and environment kinds), `layers` (the layer that set each key, for
+example `{"scheduler.partition": "local"}`), and `problems`. The line also has `default`,
+the three `layers` with their paths and whether they exist, `problems` that belong to no
+target, and the counts `errors` and `warnings`. It works outside a project, with the user
+layer only.
+
+## targets show
+
+```sh
+acadus-exp targets show [NAME]
+```
+
+Prints the resolved target (`target`), the layer of each key (`layers`), and its warnings
+(`problems`). Without `NAME` it uses `default`. An invalid target gives `failure` with its
+problems. The resolved target holds the names of `env_vars` and never their values. See
+[Compute configuration](configuration.md).

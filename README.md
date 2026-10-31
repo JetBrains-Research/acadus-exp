@@ -38,12 +38,19 @@ acadus-exp is under development. What exists today:
   export, JSON Schemas, a reference implementation, a host helper for remote
   machines, and fixtures that the Acadus plugin conforms to. See
   [Run format](docs/run-format.md).
+- `acadus-exp manifest check` and `manifest migrate`, which read manifest versions 1 and 2 (the
+  second adds a `run:` block, declared parameters, and a default target) and move a file to version 2.
+- `acadus-exp targets list` and `targets show`, which merge the three compute configuration
+  layers and validate every target (host, scheduler, environment, and settings).
+- The extension interfaces (runner, host, scheduler, environment, tracker), the registry that
+  discovers implementations through entry points, and the built-in `python` and `command`
+  runners. `doctor` reports the registry and any configuration problems.
 - The artifact helper, `acadus_exp.artifact`, which a script uses to declare
   its figures and values and to write a run record.
 - A deprecated `acadus` import that forwards to the helper, for projects that
   still import `acadus-provenance`'s package.
 
-Running producers, remote hosts, schedulers, environments, experiments, and the
+Running producers, host, scheduler, and environment implementations, experiments, and the
 MCP server are planned and are not built. [Architecture](docs/architecture.md)
 separates what is planned from what exists.
 
@@ -99,6 +106,8 @@ output, and `-q` prints only that line. See [Commands](docs/cli.md).
 - [Getting started](docs/getting-started.md)
 - [Artifacts](docs/artifacts.md): the Python helper
 - [Run format](docs/run-format.md): the run record, fingerprint rules, and export
+- [The manifest](docs/manifest.md): versions 1 and 2, parameters, migration
+- [Compute configuration](docs/configuration.md): layers, targets, validation
 - [Commands](docs/cli.md)
 - [Architecture](docs/architecture.md): the planned layers and the run record
 - [Contributing](CONTRIBUTING.md) and the [changelog](CHANGELOG.md)

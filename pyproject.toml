@@ -28,10 +28,12 @@ dev = ["pytest>=8", "pytest-xdist>=3.5", "ruff>=0.6", "markdown>=3.5"]
 [project.scripts]
 acadus-exp = "acadus_exp.cli:main"
 
-# Extension points. Each group is empty today; a later release registers its built-in
-# implementations here and discovers third-party ones through the same group. See docs/architecture.md.
+# Extension points. Each group is read by acadus_exp.registry; third-party packages register
+# their implementations under the same group names. See docs/architecture.md.
+[project.entry-points."acadus_exp.runners"]       # producer to command
+python = "acadus_exp.runners:PythonRunner"
+command = "acadus_exp.runners:CommandRunner"
 #
-# [project.entry-points."acadus_exp.runners"]       # producer to command
 # [project.entry-points."acadus_exp.hosts"]         # where commands run and files go
 # [project.entry-points."acadus_exp.schedulers"]    # how a job starts and is tracked
 # [project.entry-points."acadus_exp.environments"]  # what the command runs inside
