@@ -67,6 +67,7 @@
       }
     },
     "job_id": { "type": ["string", "null"] },
+    "scheduler_state": { "type": ["string", "null"] },
     "command": { "type": ["array", "null"], "items": { "type": "string" } },
     "cwd": { "type": ["string", "null"] },
     "host_name": { "type": ["string", "null"] },

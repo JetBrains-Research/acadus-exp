@@ -127,3 +127,23 @@ def exp(tmp_path, monkeypatch):
     p.write("scripts/sleepy.py", SLEEPY)
     p.write("data/in.txt", "input\n")
     return p
+
+
+@pytest.fixture
+def fake_slurm(tmp_path, monkeypatch):
+    """Fake `sbatch`, `squeue`, `sacct`, `scancel`, `sinfo`, and `sacctmgr` on PATH (see `tests/fakeslurm.py`). Returns
+    the state folder (the commands are in `../fake-slurm-bin`); `touch hold` in the state folder keeps new jobs PENDING."""
+    state = tmp_path / "fake-slurm-state"
+    bin_dir = tmp_path / "fake-slurm-bin"
+    state.mkdir()
+    bin_dir.mkdir()
+    script = Path(__file__).parent / "fakeslurm.py"
+    for name in ("sbatch", "squeue", "sacct", "scancel", "sinfo", "sacctmgr"):
+        exe = bin_dir / name
+        exe.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{script}" {name} "$@"\n')
+        exe.chmod(0o755)
+    monkeypatch.setenv("FAKE_SLURM_DIR", str(state))
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.delenv("FAKE_SLURM_SCENARIO", raising=False)
+    monkeypatch.delenv("FAKE_SLURM_FAIL_SBATCH", raising=False)
+    return state

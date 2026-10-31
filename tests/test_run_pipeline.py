@@ -186,7 +186,9 @@ def test_a_missing_venv_fails_before_a_run_exists(exp, capsys):
     assert exp.run_ids() == []
 
 
-def test_targets_that_need_what_is_not_built_are_refused(exp, capsys):
+def test_targets_that_need_what_is_not_built_are_refused(exp, capsys, monkeypatch):
+    from acadus_exp import registry
+    monkeypatch.delitem(registry.BUILTINS["environment"], "apptainer")
     exp.compute("targets:\n  c: {env: {kind: apptainer, image: /x.sif}}\n")
     for name, word in (("c", "no environment named 'apptainer'"),):
         code, out = run_cli(capsys, "run", "hello", "--target", name)

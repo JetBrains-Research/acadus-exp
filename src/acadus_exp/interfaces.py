@@ -189,7 +189,9 @@ class JobHandle:
 class JobStatus:
     state: JobState
     exit_code: int | None = None  # set for finished and failed jobs that ran
-    detail: str | None = None  # the scheduler's own words, for a person
+    detail: str | None = None  # the scheduler's own words, for a person (a queued job's reason)
+    scheduler_state: str | None = None  # the scheduler's own state word (a Slurm state), when the scheduler has one
+    timed_out: bool = False  # the scheduler stopped the job for exceeding its time limit
 
 
 @dataclass(frozen=True)

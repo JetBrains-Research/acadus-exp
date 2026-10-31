@@ -295,14 +295,15 @@ def _stop_signals():
 
 
 def _reason(rec) -> str:
+    slurm = f" (Slurm state {rec.scheduler_state})" if rec.scheduler_state and rec.scheduler_state not in ("COMPLETED", "CANCELLED") else ""
     if rec.state == "cancelled":
         return "the run was cancelled"
     if rec.timed_out:
-        return "the run exceeded its time limit"
+        return "the run exceeded its time limit" + slurm
     if rec.state == "lost":
         return "the run is lost: its job is gone and its outcome is unknown"
     if rec.state == "failed":
-        return f"the run failed with exit code {rec.exit_code}" if rec.exit_code is not None else "the run failed"
+        return (f"the run failed with exit code {rec.exit_code}" if rec.exit_code is not None else "the run failed") + slurm
     return f"the run is {rec.state}"
 
 
@@ -378,7 +379,13 @@ def cmd_status(args) -> dict:
     root, reg = _context(args)
     if args.run:
         warnings: list[str] = []
-        rec = runs.reconcile(root, args.run, reg, warnings) if runformat_name_ok(args.run) else None
+        try:
+            rec = runs.reconcile(root, args.run, reg, warnings) if runformat_name_ok(args.run) else None
+        except (interfaces.HostError, interfaces.JobError) as e:
+            if not runs.is_connection_problem(e):
+                raise
+            raise ExpError(f"cannot reach the host to ask about run {args.run} ({e}); the job keeps running there, so try again when the connection is back",
+                           code=getattr(e, "code", None) or "host-unreachable") from e
         if rec is None:
             raise ExpError(f"No run '{args.run}' in .acadus/runs. A run id is the name of its .json file.", code="run-not-found")
         say(f"{rec.run_id}: {rec.state}")
@@ -479,6 +486,8 @@ def cmd_runs(args) -> dict:
         records = [r for r in records if r.producer_id == args.producer]
     if args.state:
         records = [r for r in records if r.state == args.state]
+    if args.active:
+        records = [r for r in records if r.state in runs.ACTIVE]
     records.sort(key=lambda r: (r.timestamp or "", r.run_id), reverse=True)
     total = len(records)
     if args.limit:
@@ -638,6 +647,7 @@ def build_parser() -> argparse.ArgumentParser:
     ru = sub.add_parser("runs", parents=[common], help="list the run records in .acadus/runs/, newest first")
     ru.add_argument("--producer", help="only this producer's runs")
     ru.add_argument("--state", choices=interfaces_states(), help="only runs in this state")
+    ru.add_argument("--active", action="store_true", help="only runs in progress (queued or running), finalizing those that ended first")
     ru.add_argument("--limit", type=int, default=50, metavar="N", help="at most N runs (default 50, 0 for all)")
     ru.set_defaults(func=cmd_runs)
 

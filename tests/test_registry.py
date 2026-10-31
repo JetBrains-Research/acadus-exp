@@ -52,8 +52,8 @@ def test_builtins_are_found_without_entry_points():
     assert reg.get("runner", "python") is PythonRunner
     assert reg.problems() == []
     assert reg.kinds("host") == ("local", "ssh")
-    assert reg.kinds("scheduler") == ("direct",)
-    assert reg.kinds("environment") == ("bare", "venv", "uv", "conda", "docker", "podman")
+    assert reg.kinds("scheduler") == ("direct", "slurm")
+    assert reg.kinds("environment") == ("bare", "venv", "uv", "conda", "docker", "podman", "apptainer", "modules")
 
 
 def test_the_installed_package_registers_its_own_builtins_without_duplicates():
